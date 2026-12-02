@@ -169,6 +169,7 @@ class HaAirscanCard extends HTMLElement {
     try { Object.assign(this._ui, JSON.parse(localStorage.getItem(this._key) || "{}")); } catch (_) { /* no storage */ }
     this._ui.open = false;
     this._sig = "";
+    this._update();   // Home Assistant calls setConfig on an existing card when the config is edited: show it right away
   }
 
   /** "vertical", "horizontal" or "auto" (the old names "single" and "two" still work). */
@@ -285,6 +286,8 @@ class HaAirscanCard extends HTMLElement {
 
   _update() {
     if (!this._hass || !this._config) return;
+    const measured = this.getBoundingClientRect().width;   // do not depend on the observer alone
+    if (measured > 0) this._width = measured;
     const st = this._hass.states[this._config.entity];
     const sib = this._siblings();
     const get = (k) => (sib[k] ? this._hass.states[sib[k]] : undefined);
