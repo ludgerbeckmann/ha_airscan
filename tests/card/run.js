@@ -81,6 +81,15 @@ const assert = require("assert");
     out.gridOptions = lw.getGridOptions();
     out.sizes = [lw.getCardSize(), ln.getCardSize()];
 
+    // editing: Home Assistant calls setConfig on the card that is already shown, and the card must change at once
+    const rbox = window.boxed(800);
+    const rc = mount({ status: "idle" }, rbox);
+    await new Promise((r) => setTimeout(r, 120));
+    out.reconfig = [two(rc)];
+    rc.setConfig({ entity: "sensor.epson_status", layout: "vertical" }); out.reconfig.push(two(rc));
+    rc.setConfig({ entity: "sensor.epson_status", layout: "horizontal" }); out.reconfig.push(two(rc));
+    rc.setConfig({ entity: "sensor.epson_status", layout: "vertical" }); out.reconfig.push(two(rc));
+
     // visual editor: entity, title and layout; everything else in the config stays untouched
     const ed = customElements.get("ha-airscan-card").getConfigElement();
     out.editorTag = ed.tagName.toLowerCase();
@@ -219,6 +228,7 @@ const assert = require("assert");
   assert.deepStrictEqual(result.batch.map((x) => x[1]), ["batch_add", "batch_send", "batch_discard"]);
   assert.deepStrictEqual(result.layouts, { wideAuto: true, narrowAuto: false, midAuto: false, horizontalMid: true, horizontalPhone: false,
     vertical: false, oldNameTwo: true, tightMid: true, tightWide: false });
+  assert.deepStrictEqual(result.reconfig, [true, false, true, false], "a changed config must show without waiting for the next state update");
   assert.ok(result.sideBySide, "the two columns must stand side by side");
   assert.ok(result.layoutHeights[0] < result.layoutHeights[1] * 0.7, "two columns must be clearly lower: " + JSON.stringify(result.layoutHeights));
   assert.ok(result.noOverflow, "nothing may overflow the card");
