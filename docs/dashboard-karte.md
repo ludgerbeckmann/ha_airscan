@@ -25,7 +25,7 @@ layout: horizontal   # auto (Standard) | vertical | horizontal
 
 (Die älteren Namen `single` und `two` funktionieren weiter.)
 
-In der **Bereiche-Ansicht (Sections)** kann die Karte nicht breiter werden als ihr Bereich. Ein Bereich ist oft nur ein Drittel der Seite breit (auf einem Tablet etwa 400 px). Für die Queransicht den Bereich mit der Karte verbreitern: Bereich bearbeiten → Spaltenbreite 2 (oder mehr). Die Höhe richtet sich nach dem Inhalt.
+In der **Bereiche-Ansicht (Sections)** belegt die Karte bei `auto` und `horizontal` die **volle Breite ihres Bereichs** (bei `vertical` wie bisher eine Spalte). Ein Bereich ist oft nur eine Spalte (etwa 500 px) breit; für die Queransicht den Bereich verbreitern: Bereich bearbeiten → Spaltenbreite 2 oder mehr. Die Höhe richtet sich nach dem Inhalt. Welche Kartenversion im Browser läuft, steht in der Browser-Konsole (`AIRSCAN-CARD …`).
 
 ## Aufbau
 

@@ -7,7 +7,7 @@
  * Buttons call the ha_airscan services; everything shown comes from the sensors of the
  * integration. No external libraries.
  */
-const CARD_VERSION = "0.9.0";
+const CARD_VERSION = "0.26.2";   // must equal the version in manifest.json (a test checks it)
 const WIDE_PX = 600;     // card width from which "auto" shows two columns
 const LANDSCAPE_PX = 520;   // narrowest card that still shows two columns when "horizontal" is chosen
 const TIGHT_PX = 640;    // below this the two columns get the compact variant
@@ -189,8 +189,13 @@ class HaAirscanCard extends HTMLElement {
 
   getCardSize() { return this._two ? 3 : 5; }
 
-  // Sections view: full width of the section, the height follows the content
-  getGridOptions() { return { columns: 12, min_columns: this._layout === "horizontal" ? 8 : 6, rows: "auto" }; }
+  // Sections view. One section column has 12 grid columns, a section that spans two columns has 24: "12" would only be half
+  // of a wide section. Landscape and auto therefore take the whole section; portrait keeps the width of one column.
+  getGridOptions() {
+    return this._layout === "vertical"
+      ? { columns: 12, min_columns: 6, rows: "auto" }
+      : { columns: "full", rows: "auto" };
+  }
 
   connectedCallback() {
     this._timer = setInterval(() => { this._tick++; this._update(); }, 30000);
@@ -429,7 +434,7 @@ class HaAirscanCard extends HTMLElement {
     else if (locked) actions = `<div class="actions"><button class="secondary" data-act="add">${esc(t.add_page)}</button><button class="primary" data-act="send">${esc(t.send)}</button><button class="secondary danger" data-act="discard">${esc(t.discard)}</button></div>`;
     else actions = `<div class="actions"><button class="primary" data-act="scan" ${status === "unavailable" ? "disabled" : ""}>${esc(status === "error" ? t.retry : t.scan)}</button></div>`;
 
-    root.innerHTML = `<style>${STYLE}</style><ha-card><div class="body ${this._two ? "two" : ""} ${this._tight ? "tight" : ""}">
+    root.innerHTML = `<style>${STYLE}</style><ha-card data-version="${CARD_VERSION}" data-layout="${this._two ? "horizontal" : "vertical"}"><div class="body ${this._two ? "two" : ""} ${this._tight ? "tight" : ""}">
       <div class="col">
         <div class="head"><div class="logo">${LOGO}</div><div class="name" title="${esc(name)}">${esc(name)}</div>${feederChip}</div>
         <div class="beam ${beam}"><i></i><i></i><i></i><i></i><i></i><i></i></div>

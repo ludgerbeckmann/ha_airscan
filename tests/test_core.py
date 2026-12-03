@@ -1159,3 +1159,13 @@ def test_paper_edge_and_cropped_pdf():
     boxes = re.findall(rb"/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]", out)
     assert float(boxes[0][0]) == round((2550 - 62) * 72 / 300, 2) and float(boxes[1][0]) == 612.0
     assert b"-14.88 0 cm" in out and out.count(jpeg) == 2
+
+
+def test_card_version_matches_manifest():
+    """The version the card prints in the console is the one of the release, so it shows what the browser really runs."""
+    import json
+    import re
+
+    manifest = json.loads((base / "manifest.json").read_text())
+    card = (base / "frontend" / "ha-airscan-card.js").read_text()
+    assert re.search(r'const CARD_VERSION = "%s";' % re.escape(manifest["version"]), card), manifest["version"]
