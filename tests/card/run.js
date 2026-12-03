@@ -79,6 +79,7 @@ const assert = require("assert");
     out.layoutHeights = [Math.round(lw.getBoundingClientRect().height), Math.round(ln.getBoundingClientRect().height)];
     out.noOverflow = [lw, ln, lf, ls, lp].every((c) => root(c).querySelector(".body").scrollWidth <= root(c).querySelector(".body").clientWidth + 1);
     out.gridOptions = lw.getGridOptions();
+    out.gridVertical = ls.getGridOptions();
     out.sizes = [lw.getCardSize(), ln.getCardSize()];
 
     // editing: Home Assistant calls setConfig on the card that is already shown, and the card must change at once
@@ -232,7 +233,8 @@ const assert = require("assert");
   assert.ok(result.sideBySide, "the two columns must stand side by side");
   assert.ok(result.layoutHeights[0] < result.layoutHeights[1] * 0.7, "two columns must be clearly lower: " + JSON.stringify(result.layoutHeights));
   assert.ok(result.noOverflow, "nothing may overflow the card");
-  assert.deepStrictEqual(result.gridOptions, { columns: 12, min_columns: 6, rows: "auto" });
+  assert.deepStrictEqual(result.gridOptions, { columns: "full", rows: "auto" });   // auto/horizontal: the whole section (12 would be half of a wide section)
+  assert.deepStrictEqual(result.gridVertical, { columns: 12, min_columns: 6, rows: "auto" });
   assert.deepStrictEqual(result.sizes, [3, 5]);
   assert.strictEqual(result.editorTag, "ha-airscan-card-editor");
   assert.deepStrictEqual(result.editorFields, ["entity", "name", "layout"]);
