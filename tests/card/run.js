@@ -82,6 +82,13 @@ const assert = require("assert");
     out.gridVertical = ls.getGridOptions();
     out.sizes = [lw.getCardSize(), ln.getCardSize()];
 
+    // uploaded, Paperless still working: the scanner is free, so the card stays usable (and says what is going on)
+    const ing = mount({ status: "running", ui: { source: "adf" }, attrs: { ingesting: true, pages: 2, detail: "Paperless verarbeitet das Dokument…" } }, document.body);
+    out.ingesting = { scanDisabled: root(ing).querySelector('[data-act="scan"]') ? root(ing).querySelector('[data-act="scan"]').disabled : "missing",
+      modesDisabled: [...root(ing).querySelectorAll('[data-act="mode"]')].some((b) => b.disabled),
+      chip: root(ing).querySelector(".status .chip").textContent.trim(), detail: root(ing).querySelector(".detail").textContent.trim() };
+    click(ing, '[data-act="scan"]'); out.ingesting.call = ing._hass.calls.slice(-1)[0].slice(0, 2);
+
     // the remote flips the shared switch: the card follows, and a click on the card sets the same switch
     const sh = mount({ status: "idle", sharedDuplex: true, ui: { source: "adf", duplex: false }, attrs: { duplex_default: true } }, document.body);
     out.shared = { followsRemote: root(sh).querySelector('[data-v="adf2"]').classList.contains("on") };   // the browser says one-sided, the shared switch says two-sided
@@ -240,6 +247,8 @@ const assert = require("assert");
   assert.deepStrictEqual(result.batch.map((x) => x[1]), ["batch_add", "batch_send", "batch_discard"]);
   assert.deepStrictEqual(result.layouts, { wideAuto: true, narrowAuto: false, midAuto: false, horizontalMid: true, horizontalPhone: false,
     vertical: false, oldNameTwo: true, tightMid: true, tightWide: false });
+  assert.deepStrictEqual(result.ingesting, { scanDisabled: false, modesDisabled: false, chip: "Verarbeitet",
+    detail: "Paperless verarbeitet das Dokument…", call: ["ha_airscan", "scan"] });
   assert.strictEqual(result.shared.followsRemote, true, "the card must show the two-sided state of the shared switch");
   assert.deepStrictEqual(result.shared.scanDuplex.slice(0, 2), ["ha_airscan", "scan"]);
   assert.strictEqual(result.shared.scanDuplex[2].duplex, true);

@@ -95,6 +95,7 @@ class JobStatusSensor(_TrackerSensor):
             "detail": self._tracker.detail,
             "duplex_default": self._tracker.duplex_default,
             "cancellable": self._tracker.cancellable,
+            "ingesting": self._tracker.ingesting,
             "status_latency": self._tracker.status_latency,
             "notice": self._tracker.notice,
             "notice_at": self._tracker.notice_at.isoformat() if self._tracker.notice_at else None,

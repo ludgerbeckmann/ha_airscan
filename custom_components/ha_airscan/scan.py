@@ -150,6 +150,7 @@ async def async_cancel_scan(hass: HomeAssistant, entry: AirscanConfigEntry, **_)
 def _begin(data: AirscanData) -> int:
     """Call with the lock held: numbers this scan so that a slower, older one cannot overwrite the status."""
     data.scan_seq += 1
+    data.tracker.ingesting = False   # a new scan: whatever Paperless still does for the previous one no longer owns the display
     return data.scan_seq
 
 
@@ -340,6 +341,7 @@ async def wait_for_paperless(data: AirscanData, result: dict, seq: int | None = 
     list are fine: we then just keep the upload as success.
     """
     if _current(data, seq):
+        data.tracker.ingesting = True   # the card stays usable: the next scan can start now
         data.tracker.update(detail="Paperless verarbeitet das Dokument…")
     deadline = asyncio.get_running_loop().time() + PAPERLESS_TASK_TIMEOUT
     while asyncio.get_running_loop().time() < deadline:
@@ -416,6 +418,7 @@ def _finish(hass: HomeAssistant, entry: AirscanConfigEntry, result: dict, seq: i
     if not _current(data, seq):   # a newer scan is already running: only report the event
         hass.bus.async_fire(EVENT_SCAN_FINISHED, {"entry_id": entry.entry_id, **result})
         return
+    data.tracker.ingesting = False
     data.tracker.finished_at = dt_util.utcnow()
     data.tracker.last = summarize(result, data.tracker.finished_at)
     if result.get("queued"):
@@ -443,6 +446,7 @@ def _fail(hass: HomeAssistant, entry: AirscanConfigEntry, err: Exception, seq: i
     data = entry.runtime_data
     msg = f"Scan fehlgeschlagen: {err}" if isinstance(err, EsclError) else str(err)
     if _current(data, seq):
+        data.tracker.ingesting = False
         data.tracker.update("error", msg)
     _LOGGER.error(msg)
     hass.bus.async_fire(EVENT_SCAN_FAILED, {"entry_id": entry.entry_id, "detail": msg})

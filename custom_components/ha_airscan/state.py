@@ -30,6 +30,7 @@ class ScanTracker:
         self.batch_expires_at: datetime | None = None
         self.notice = ""                    # e.g. "blank_skipped": something worth a hint, but no error
         self.notice_at: datetime | None = None
+        self.ingesting = False               # uploaded; Paperless is still processing it (the scanner is free)
         self.cancellable = False             # the scanner part of a scan is running and can be cancelled
         self.duplex_default = False          # feeder scans from external buttons: two-sided?
         self.status_latency: float | None = None   # seconds the last status request took

@@ -32,6 +32,7 @@ In der **Bereiche-Ansicht (Sections)** belegt die Karte bei `auto` und `horizont
 Die Karte ändert ihre Größe nicht, egal in welchem Zustand sie ist.
 
 - **Kopfzeile:** Gerätename und Zustand des Einzugs (geladen, leer, arbeitet, Papierstau …; er kann nach dem Standby veraltet sein).
+- **Nach dem Hochladen:** Während Paperless das Dokument noch verarbeitet (OCR), zeigt die Karte „Verarbeitet“ mit dem Hinweis. Der Scanner ist dann frei, alle Knöpfe bleiben bedienbar, du kannst sofort den nächsten Scan starten.
 - **Statusbereich:** ein Bereich mit Zustandsmarke, Überschrift und Detailtext: Scan läuft, Stapel offen (mit Restzeit), Ergebnis mit Link zu Paperless, wartende Scans mit „Jetzt senden“, Fehler, Hinweis „Leere Seite erkannt“, Drucker nicht erreichbar.
 - **Einseitig/beidseitig ist ein gemeinsamer Zustand:** Die Karte zeigt den Schalter „Einzug beidseitig (Taster)“. Schaltest du per Taster um, springt die Karte mit; klickst du auf der Karte auf „einseitig“ oder „beidseitig“, setzt sie denselben Schalter (gilt dann auch für den Taster und alle Geräte). Ohne diesen Schalter (Scanner ohne Duplex) merkt sich die Karte die Wahl nur im Browser.
 - **Scanart** in drei Segmenten: **Einzug einseitig**, **Einzug beidseitig** (nur wenn der Scanner Duplex kann) oder **Flachbett**.
