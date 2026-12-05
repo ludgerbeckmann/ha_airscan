@@ -7,14 +7,14 @@
  * Buttons call the ha_airscan services; everything shown comes from the sensors of the
  * integration. No external libraries.
  */
-const CARD_VERSION = "0.27.0";   // must equal the version in manifest.json (a test checks it)
+const CARD_VERSION = "0.27.1";   // must equal the version in manifest.json (a test checks it)
 const WIDE_PX = 600;     // card width from which "auto" shows two columns
 const LANDSCAPE_PX = 520;   // narrowest card that still shows two columns when "horizontal" is chosen
 const TIGHT_PX = 640;    // below this the two columns get the compact variant
 
 const T = {
   de: {
-    ready: "Bereit", notice: "Hinweis", running: "Läuft", batch: "Stapel", done: "Fertig", queued: "Wartet", error: "Fehler", unavailable: "Nicht verfügbar", offline: "Offline",
+    ready: "Bereit", notice: "Hinweis", running: "Läuft", ingest: "Verarbeitet", batch: "Stapel", done: "Fertig", queued: "Wartet", error: "Fehler", unavailable: "Nicht verfügbar", offline: "Offline",
     platen: "Flachbett", adf: "Einzug", loaded: "Geladen", empty: "Leer", processing: "Arbeitet", jam: "Papierstau",
     cover_open: "Abdeckung offen", feeder_error: "Fehler",
     simplex: "einseitig", duplex_lc: "beidseitig", scan: "Scannen",
@@ -37,7 +37,7 @@ const T = {
     missing: "Entität nicht gefunden – bitte den Status-Sensor des Scanners angeben.",
   },
   en: {
-    ready: "Ready", notice: "Notice", running: "Running", batch: "Batch", done: "Done", queued: "Waiting", error: "Error", unavailable: "Unavailable", offline: "Offline",
+    ready: "Ready", notice: "Notice", running: "Running", ingest: "Processing", batch: "Batch", done: "Done", queued: "Waiting", error: "Error", unavailable: "Unavailable", offline: "Offline",
     platen: "Flatbed", adf: "Feeder", loaded: "Loaded", empty: "Empty", processing: "Busy", jam: "Jam",
     cover_open: "Cover open", feeder_error: "Error",
     simplex: "one-sided", duplex_lc: "two-sided", scan: "Scan",
@@ -90,7 +90,7 @@ ha-card{color:var(--primary-text-color);box-sizing:border-box;width:100%}
 .chip.feeder.processing{background:color-mix(in srgb,var(--primary-color) 16%,transparent);color:var(--primary-color)}
 .chip.feeder.jam,.chip.feeder.cover_open,.chip.feeder.error{background:color-mix(in srgb,var(--error-color,#db4437) 16%,transparent);color:var(--error-color,#db4437)}
 .chip.ready,.chip.done{background:color-mix(in srgb,var(--success-color,#15a850) 18%,transparent);color:var(--success-color,#15a850)}
-.chip.running{background:color-mix(in srgb,var(--primary-color) 16%,transparent);color:var(--primary-color)}
+.chip.running,.chip.ingest{background:color-mix(in srgb,var(--primary-color) 16%,transparent);color:var(--primary-color)}
 .chip.batch,.chip.queued,.chip.notice{background:color-mix(in srgb,var(--warning-color,#ffa600) 22%,transparent);color:var(--warning-color,#b97700)}
 .chip.error,.chip.unavailable{background:color-mix(in srgb,var(--error-color,#db4437) 16%,transparent);color:var(--error-color,#db4437)}
 /* the one status area: always the same height, whatever it says */
@@ -335,7 +335,8 @@ class HaAirscanCard extends HTMLElement {
     if (!caps.platen) ui.source = "adf";
     const source = locked ? "platen" : ui.source;
     const duplexNow = this._duplexNow(sib, a);
-    const running = status === "running";
+    const ingesting = status === "running" && !!a.ingesting;   // uploaded, Paperless is still working: the scanner is free
+    const running = status === "running" && !ingesting;
     const settings = a.settings || {};
     const finished = (last && !["unknown", "unavailable"].includes(last.state) ? last.state : a.finished_at) || null;
 
@@ -353,7 +354,9 @@ class HaAirscanCard extends HTMLElement {
     const paperlessLink = a.paperless_url && a.document_id && a.destination === "paperless"
       ? { href: `${String(a.paperless_url).replace(/\/+$/, "")}/documents/${a.document_id}/details`, text: t.open_short } : null;
     let info;
-    if (running) {
+    if (ingesting) {
+      info = { tone: "run", chip: "ingest", headline: Number(a.pages || 0) > 0 ? t.scanned_n(Number(a.pages)) : t.scanning, detail: String(a.detail || "") };
+    } else if (running) {
       const step = String(a.detail || "");
       const generic = /^(Seite \d+ gescannt|Scannt…?( \(Versuch \d+\))?|Scan startet)$/.test(step);   // the counter above already says this
       const modeText = source === "adf" ? `${t.adf} ${duplexNow && caps.duplex ? t.duplex_lc : t.simplex}` : t.platen;
@@ -398,7 +401,7 @@ class HaAirscanCard extends HTMLElement {
     const feederState = caps.adf && feeder && FEEDER_KEYS[feeder.state] ? feeder.state : null;
     const feederChip = feederState
       ? `<span class="chip feeder ${esc(feederState)}">${esc(t.adf)}: ${esc(t[FEEDER_KEYS[feederState]])}</span>` : "";
-    const beam = running ? "running" : status === "done" ? "done" : status === "error" ? "error" : "";
+    const beam = running || ingesting ? "running" : status === "done" ? "done" : status === "error" ? "error" : "";
 
     // ---- scan mode -------------------------------------------------------------------------------
     const modes = [];
