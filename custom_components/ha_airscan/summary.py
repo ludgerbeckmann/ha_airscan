@@ -14,5 +14,6 @@ def summarize(result: dict, finished_at: datetime) -> dict:
         "destination": result.get("destination"),
         "document_id": result.get("document_id"),
         "blank_removed": result.get("blank_removed", 0),
+        "timings": result.get("timings"),
         "finished_at": finished_at.isoformat(),
     }

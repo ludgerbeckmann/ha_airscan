@@ -270,13 +270,17 @@ class EsclClient:
         single_page: bool,
         timeout: int = PAGE_TIMEOUT,
         on_page: Callable[[int], None] | None = None,
+        timing: dict[str, float] | None = None,
     ) -> list[bytes]:
         """Run a scan job and return all pages as JPEG data.
 
         `timeout` bounds each wait for the next page. `on_page` is called with
-        the running page count.
+        the running page count. `timing` (optional) is filled with seconds:
+        `post_s` (creating the job), `first_page_s` (from the job to the first page),
+        `pages_s` (from the job to the last page).
         """
         loop = asyncio.get_running_loop()
+        t_post = loop.time()
         url = f"{self._base}/ScanJobs"
         location = None
         for _ in range(3):  # POST must not be silently turned into a GET by a redirect
@@ -315,6 +319,9 @@ class EsclClient:
         else:
             raise EsclError("Too many redirects while creating the scan job")
         # Some devices answer with an absolute URL using a wrong scheme/host.
+        t_job = loop.time()
+        if timing is not None:
+            timing["post_s"] = t_job - t_post
         job_origin = f"{urlparse(url).scheme}://{urlparse(url).netloc}"
         job_url = f"{job_origin}{urlparse(location).path}".rstrip("/")
 
@@ -331,6 +338,8 @@ class EsclClient:
                 async with page_resp:
                     if page_resp.status == 200:
                         pages.append(await page_resp.read())
+                        if timing is not None and "first_page_s" not in timing:
+                            timing["first_page_s"] = loop.time() - t_job
                         if sum(map(len, pages)) > MAX_BATCH_BYTES:
                             raise EsclError(
                                 "Scan zu groß (Limit 512 MiB) – kleinere Auflösung oder weniger Seiten"
@@ -349,6 +358,8 @@ class EsclClient:
                     else:
                         raise EsclError(f"NextDocument returned HTTP {page_resp.status}")
         finally:
+            if timing is not None:
+                timing["pages_s"] = loop.time() - t_job
             # 404 here (job already completed) is harmless.
             try:
                 await self._session.delete(job_url, timeout=ClientTimeout(total=10))

@@ -125,8 +125,12 @@ def test_adf_duplex_collects_all_pages():
             client = escl.EsclClient(sess, srv.host, srv.port, False)
             seen = []
             xml = escl.build_scan_settings(source="adf", duplex=True, resolution=300, color_mode="color", width=2480, height=3508)
-            pages = await client.scan(xml, single_page=False, timeout=5, on_page=seen.append)
+            timing = {}
+            pages = await client.scan(xml, single_page=False, timeout=5, on_page=seen.append, timing=timing)
             assert len(pages) == 4 and seen == [1, 2, 3, 4]
+            # job creation <= first page <= all pages: the three numbers of the scan timing
+            assert set(timing) == {"post_s", "first_page_s", "pages_s"}
+            assert 0 <= timing["post_s"] and 0 <= timing["first_page_s"] <= timing["pages_s"]
             assert "<scan:Duplex>true" in st["settings"][0]
             assert st["deleted"] == ["1"]  # absolute Location with wrong host handled
     _run(go())
@@ -440,11 +444,13 @@ def test_last_scan_summary():
     summary = _load("summary")
     when = datetime(2026, 10, 27, 20, 0, 13, tzinfo=timezone.utc)
     out = summary.summarize(
-        {"pages": 6, "source": "adf_duplex", "destination": "paperless", "document_id": 123, "blank_removed": 2, "task_id": "x"},
+        {"pages": 6, "source": "adf_duplex", "destination": "paperless", "document_id": 123, "blank_removed": 2, "task_id": "x",
+         "timings": {"status": 0.4, "warmup": 11.2, "total": 42.0}},
         when,
     )
     assert out == {"source": "adf_duplex", "destination": "paperless", "document_id": 123,
-                   "blank_removed": 2, "finished_at": "2026-10-27T20:00:13+00:00"}
+                   "blank_removed": 2, "timings": {"status": 0.4, "warmup": 11.2, "total": 42.0},
+                   "finished_at": "2026-10-27T20:00:13+00:00"}
     out = summary.summarize({"pages": 1, "source": "platen", "destination": "file"}, when)
     assert out["document_id"] is None and out["blank_removed"] == 0
 
@@ -1169,3 +1175,24 @@ def test_card_version_matches_manifest():
     manifest = json.loads((base / "manifest.json").read_text())
     card = (base / "frontend" / "ha-airscan-card.js").read_text()
     assert re.search(r'const CARD_VERSION = "%s";' % re.escape(manifest["version"]), card), manifest["version"]
+
+
+def test_stopwatch():
+    """Phases add up, keep a fixed order, and the line is readable."""
+    sw = _load("timing").Stopwatch()
+    sw.add("warmup", 11.24)
+    sw.add("status", 0.4)
+    sw.add("status", 0.2)                 # the same phase twice (e.g. a second check)
+    sw.add("custom", 1.0)
+    with sw.phase("pdf"):
+        pass
+    d = sw.as_dict()
+    assert list(d)[:3] == ["status", "warmup", "pdf"]            # fixed order, not insertion order
+    assert d["status"] == 0.6 and d["warmup"] == 11.2 and d["custom"] == 1.0 and "total" in d
+    assert sw.line().startswith("status 0.6 s, warmup 11.2 s, pdf 0.0 s") and sw.line().endswith(" s")
+    try:
+        with sw.phase("blank"):
+            raise ValueError
+    except ValueError:
+        pass
+    assert "blank" in sw.as_dict()        # measured even when the block fails

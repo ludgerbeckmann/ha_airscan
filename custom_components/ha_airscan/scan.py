@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import nullcontext
 from datetime import timedelta
 import logging
 from pathlib import Path
@@ -52,6 +53,7 @@ from .paperless import PaperlessError, PaperlessTaskFailed
 from .edge import find_paper
 from .pdf import jpegs_to_pdf
 from .summary import summarize
+from .timing import Stopwatch
 
 if TYPE_CHECKING:
     from . import AirscanConfigEntry, AirscanData
@@ -156,25 +158,33 @@ def _current(data: AirscanData, seq: int | None) -> bool:
     return seq is None or (seq == data.scan_seq and not data.lock.locked())
 
 
+def _phase(sw: Stopwatch | None, name: str):
+    """Measure a block as a phase of the scan (no-op without a stopwatch)."""
+    return sw.phase(name) if sw is not None else nullcontext()
+
+
 class AdfEmpty(HomeAssistantError):
     """The feeder holds no paper."""
 
 
-async def _adf_is_empty(data: AirscanData) -> bool:
+async def _adf_is_empty(data: AirscanData, sw: Stopwatch | None = None) -> bool:
     """True if the scanner reports an empty feeder (a failed status request does not count)."""
     try:
-        return adf_state_key((await data.client.status()).adf_state) == "empty"
+        with _phase(sw, "status"):
+            status = await data.client.status()
+        return adf_state_key(status.adf_state) == "empty"
     except EsclError:
         return False
 
 
-async def _prepare_adf(data: AirscanData) -> None:
+async def _prepare_adf(data: AirscanData, sw: Stopwatch | None = None) -> None:
     """Make sure there is paper: an Epson keeps reporting 'empty' after standby, so one tiny
     flatbed scan refreshes the status first. Still empty afterwards means really empty."""
-    if not await _adf_is_empty(data):
+    if not await _adf_is_empty(data, sw):
         return
     if data.capabilities.platen is not None:
         data.tracker.update(detail="Scanner wird aufgewärmt")
+        _LOGGER.info("Feeder reported empty: warming the scanner up with a tiny flatbed scan")
         warmup = build_scan_settings(
             source="platen",
             duplex=False,
@@ -183,12 +193,13 @@ async def _prepare_adf(data: AirscanData) -> None:
             width=WARMUP_SIZE,
             height=WARMUP_SIZE,
         )
-        try:
-            await data.client.scan(warmup, single_page=True, timeout=60)
-        except EsclError as err:
-            _LOGGER.debug("Warm-up scan failed: %s", err)
-        await asyncio.sleep(WARMUP_PAUSE)
-        if not await _adf_is_empty(data):
+        with _phase(sw, "warmup"):
+            try:
+                await data.client.scan(warmup, single_page=True, timeout=60)
+            except EsclError as err:
+                _LOGGER.debug("Warm-up scan failed: %s", err)
+            await asyncio.sleep(WARMUP_PAUSE)
+        if not await _adf_is_empty(data, sw):
             return
     raise AdfEmpty("Einzug leer – bitte Papier einlegen")
 
@@ -203,6 +214,7 @@ async def _run_scan(
     src_caps: SourceCaps,
     page_size: str = DEFAULT_PAGE_SIZE,
     adf_align: str = DEFAULT_ADF_ALIGN,
+    sw: Stopwatch | None = None,
 ) -> list[bytes]:
     """Scan with warm-up and up to SCAN_ATTEMPTS tries when no page arrives."""
     tracker = data.tracker
@@ -225,14 +237,16 @@ async def _run_scan(
 
     for attempt in range(1, SCAN_ATTEMPTS + 1):
         if source == "adf":
-            await _prepare_adf(data)
+            await _prepare_adf(data, sw)
         tracker.update(detail="Scannt…" if attempt == 1 else f"Scannt… (Versuch {attempt})")
+        timing: dict[str, float] = {}
         try:
             return await data.client.scan(
                 settings,
                 single_page=source == "platen",
                 timeout=TIMEOUT_ADF if source == "adf" else TIMEOUT_PLATEN,
                 on_page=_on_page,
+                timing=timing,
             )
         except EsclNoPagesError as err:
             _LOGGER.warning("Scan attempt %s/%s: %s", attempt, SCAN_ATTEMPTS, err)
@@ -240,6 +254,12 @@ async def _run_scan(
                 raise
             tracker.update(detail=f"Keine Seiten, neuer Versuch {attempt + 1}/{SCAN_ATTEMPTS}")
             await asyncio.sleep(RETRY_PAUSE)
+        finally:
+            if sw is not None and timing:   # also for failed attempts: how long did the scanner take?
+                first = timing.get("first_page_s", timing.get("pages_s", 0.0))
+                sw.add("job_create", timing.get("post_s", 0.0))
+                sw.add("first_page", first)
+                sw.add("pages", max(0.0, timing.get("pages_s", first) - first))
     raise AssertionError  # pragma: no cover
 
 
@@ -256,6 +276,7 @@ async def _deliver(
     document_type: str | None,
     directory: str | None,
     page_size: str | None = None,
+    sw: Stopwatch | None = None,
 ) -> dict:
     """Build the PDF and store it."""
     data = entry.runtime_data
@@ -270,7 +291,8 @@ async def _deliver(
             _LOGGER.info("Paper edge found, empty strip cut off: %s", [c if c else "-" for c in crops])
         return jpegs_to_pdf(pages, dpi, crops)
 
-    pdf = await hass.async_add_executor_job(_build)
+    with _phase(sw, "pdf"):
+        pdf = await hass.async_add_executor_job(_build)
     now = dt_util.now()
     title = title or f"Scan {now:%Y-%m-%d %H:%M}"
     filename = f"scan-{now:%Y%m%d-%H%M%S}.pdf"
@@ -284,7 +306,8 @@ async def _deliver(
             "document_type": document_type or opts.get(CONF_DOCUMENT_TYPE),
         }
         try:
-            result["task_id"] = await data.paperless.upload(pdf, filename, **upload)
+            with _phase(sw, "upload"):
+                result["task_id"] = await data.paperless.upload(pdf, filename, **upload)
         except PaperlessError as err:
             if not err.retryable:
                 raise HomeAssistantError(f"Upload zu Paperless fehlgeschlagen: {err}") from err
@@ -337,14 +360,20 @@ async def wait_for_paperless(data: AirscanData, result: dict, seq: int | None = 
     result["paperless_pending"] = True  # still being processed; not an error
 
 
-async def _complete(hass: HomeAssistant, entry: AirscanConfigEntry, result: dict, seq: int) -> None:
+async def _complete(
+    hass: HomeAssistant, entry: AirscanConfigEntry, result: dict, seq: int, sw: Stopwatch | None = None
+) -> None:
     """After the lock is released: wait until Paperless has ingested the document, then report."""
     data = entry.runtime_data
     try:
         if result.get("task_id"):
-            await wait_for_paperless(data, result, seq)
+            with _phase(sw, "paperless"):
+                await wait_for_paperless(data, result, seq)
     except HomeAssistantError as err:
         raise _fail(hass, entry, err, seq) from err
+    if sw is not None:
+        result["timings"] = sw.as_dict()
+        _LOGGER.info("Scan timing: %s", sw.line())
     _finish(hass, entry, result, seq)
     await data.coordinator.async_request_refresh()
 
@@ -451,6 +480,7 @@ async def async_scan(
     _acquire(data)
     async with data.lock:
         seq = _begin(data)
+        sw = Stopwatch()
         _LOGGER.info("Scan started: source=%s, duplex=%s, destination=%s", source, duplex, destination)
         data.tracker.set_notice("")
         data.tracker.update("running", "Scan startet", 0)
@@ -460,11 +490,13 @@ async def async_scan(
                 src_caps=src_caps,
                 page_size=page_size or entry.options.get(CONF_PAGE_SIZE, DEFAULT_PAGE_SIZE),
                 adf_align=entry.options.get(CONF_ADF_ALIGN, DEFAULT_ADF_ALIGN),
+                sw=sw,
             ))
             removed = 0
             if _blank_enabled(entry, skip_blank):
                 data.tracker.update(detail="Prüfe auf Leerseiten…")
-                pages, removed = await hass.async_add_executor_job(filter_blank, pages, _blank_threshold(entry))
+                with sw.phase("blank"):
+                    pages, removed = await hass.async_add_executor_job(filter_blank, pages, _blank_threshold(entry))
                 if not pages:
                     raise HomeAssistantError(
                         "Alle Seiten wurden als leer erkannt – Papier richtig eingelegt?"
@@ -473,7 +505,7 @@ async def async_scan(
             result = await _deliver(
                 hass, entry, pages, dpi, destination=destination, title=title, tags=tags,
                 correspondent=correspondent, document_type=document_type, directory=directory,
-                page_size=page_size,
+                page_size=page_size, sw=sw,
             )
             result["blank_removed"] = removed
             result["source"] = "adf_duplex" if duplex else source
@@ -483,7 +515,7 @@ async def async_scan(
         except (EsclError, HomeAssistantError) as err:
             raise _fail(hass, entry, err) from err
     # the scanner is free again; waiting for Paperless must not block the next scan
-    await _complete(hass, entry, result, seq)
+    await _complete(hass, entry, result, seq, sw)
     return result
 
 
@@ -546,6 +578,7 @@ async def async_batch_add(
     _acquire(data)
     async with data.lock:
         _begin(data)
+        sw = Stopwatch()
         data.tracker.cancel_timer()
         data.tracker.set_notice("")
         data.tracker.update("running", "Scan startet")
@@ -554,6 +587,7 @@ async def async_batch_add(
                 data, source="platen", duplex=False, resolution=dpi, color_mode=color,
                 src_caps=src_caps,
                 page_size=page_size or entry.options.get(CONF_PAGE_SIZE, DEFAULT_PAGE_SIZE),
+                sw=sw,
             ))
         except ScanCancelled:
             _cancelled(data)
@@ -565,7 +599,8 @@ async def async_batch_add(
             raise error from err
         if _blank_enabled(entry, skip_blank):
             data.tracker.update(detail="Prüfe auf Leerseiten…")
-            pages, removed = await hass.async_add_executor_job(filter_blank, pages, _blank_threshold(entry))
+            with sw.phase("blank"):
+                pages, removed = await hass.async_add_executor_job(filter_blank, pages, _blank_threshold(entry))
             if not pages:   # empty flatbed: nothing to add, but tell the user
                 data.tracker.set_notice("blank_skipped", dt_util.utcnow())
                 _batch_idle(data)
@@ -579,6 +614,7 @@ async def async_batch_add(
         data.tracker.batch_dpi = dpi
         _batch_idle(data)
         _arm_stale_timer(hass, entry)
+        _LOGGER.info("Flatbed page added to the batch, timing: %s", sw.line())
     return {"batch_pages": len(data.tracker.batch)}
 
 
@@ -602,6 +638,7 @@ async def async_batch_send(
     _acquire(data)
     async with data.lock:
         seq = _begin(data)
+        sw = Stopwatch()
         data.tracker.cancel_timer()
         data.tracker.set_notice("")
         data.tracker.update("running", "Erzeuge PDF und speichere…")
@@ -610,7 +647,7 @@ async def async_batch_send(
             result = await _deliver(
                 hass, entry, sent, data.tracker.batch_dpi,
                 destination=destination, title=title, tags=tags,
-                correspondent=correspondent, document_type=document_type, directory=directory,
+                correspondent=correspondent, document_type=document_type, directory=directory, sw=sw,
             )
         except HomeAssistantError as err:
             error = _fail(hass, entry, err)
@@ -619,7 +656,7 @@ async def async_batch_send(
         data.tracker.batch.clear()
     result["source"] = "platen"
     try:
-        await _complete(hass, entry, result, seq)
+        await _complete(hass, entry, result, seq, sw)
     except HomeAssistantError:
         if not data.tracker.batch:   # Paperless refused it: keep the pages for another try
             data.tracker.batch.extend(sent)
