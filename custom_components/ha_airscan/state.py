@@ -32,6 +32,7 @@ class ScanTracker:
         self.notice_at: datetime | None = None
         self.cancellable = False             # the scanner part of a scan is running and can be cancelled
         self.duplex_default = False          # feeder scans from external buttons: two-sided?
+        self.status_latency: float | None = None   # seconds the last status request took
         self.printer_failures = 0           # consecutive failed status polls
         self.printer_state: str | None = None   # eSCL state: Idle, Processing, Stopped, ...
         self.batch_dpi = 300

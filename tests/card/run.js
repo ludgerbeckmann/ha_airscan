@@ -82,6 +82,17 @@ const assert = require("assert");
     out.gridVertical = ls.getGridOptions();
     out.sizes = [lw.getCardSize(), ln.getCardSize()];
 
+    // the remote flips the shared switch: the card follows, and a click on the card sets the same switch
+    const sh = mount({ status: "idle", sharedDuplex: true, ui: { source: "adf", duplex: false }, attrs: { duplex_default: true } }, document.body);
+    out.shared = { followsRemote: root(sh).querySelector('[data-v="adf2"]').classList.contains("on") };   // the browser says one-sided, the shared switch says two-sided
+    click(sh, '[data-act="scan"]'); out.shared.scanDuplex = sh._hass.calls.slice(-1)[0];
+    click(sh, '[data-act="mode"][data-v="adf1"]'); out.shared.toOneSided = sh._hass.calls.slice(-1)[0];
+    click(sh, '[data-act="mode"][data-v="adf2"]'); out.shared.toTwoSided = sh._hass.calls.slice(-1)[0];
+    const flipped = mount({ status: "idle", sharedDuplex: true, ui: { source: "adf" }, attrs: { duplex_default: false } }, document.body);
+    out.shared.before = root(flipped).querySelector('[data-v="adf1"]').classList.contains("on");
+    flipped.hass = { ...flipped._hass, states: { ...flipped._hass.states, "sensor.epson_status": { ...flipped._hass.states["sensor.epson_status"], attributes: { ...flipped._hass.states["sensor.epson_status"].attributes, duplex_default: true } } } };
+    out.shared.afterRemote = root(flipped).querySelector('[data-v="adf2"]').classList.contains("on");
+
     // editing: Home Assistant calls setConfig on the card that is already shown, and the card must change at once
     const rbox = window.boxed(800);
     const rc = mount({ status: "idle" }, rbox);
@@ -229,6 +240,12 @@ const assert = require("assert");
   assert.deepStrictEqual(result.batch.map((x) => x[1]), ["batch_add", "batch_send", "batch_discard"]);
   assert.deepStrictEqual(result.layouts, { wideAuto: true, narrowAuto: false, midAuto: false, horizontalMid: true, horizontalPhone: false,
     vertical: false, oldNameTwo: true, tightMid: true, tightWide: false });
+  assert.strictEqual(result.shared.followsRemote, true, "the card must show the two-sided state of the shared switch");
+  assert.deepStrictEqual(result.shared.scanDuplex.slice(0, 2), ["ha_airscan", "scan"]);
+  assert.strictEqual(result.shared.scanDuplex[2].duplex, true);
+  assert.deepStrictEqual(result.shared.toOneSided, ["switch", "turn_off", { entity_id: "switch.epson_einzug_beidseitig_taster" }]);
+  assert.deepStrictEqual(result.shared.toTwoSided, ["switch", "turn_on", { entity_id: "switch.epson_einzug_beidseitig_taster" }]);
+  assert.ok(result.shared.before && result.shared.afterRemote, "a flip by the remote must show up without a reload");
   assert.deepStrictEqual(result.reconfig, [true, false, true, false], "a changed config must show without waiting for the next state update");
   assert.ok(result.sideBySide, "the two columns must stand side by side");
   assert.ok(result.layoutHeights[0] < result.layoutHeights[1] * 0.7, "two columns must be clearly lower: " + JSON.stringify(result.layoutHeights));

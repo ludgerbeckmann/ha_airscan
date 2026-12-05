@@ -7,7 +7,7 @@
  * Buttons call the ha_airscan services; everything shown comes from the sensors of the
  * integration. No external libraries.
  */
-const CARD_VERSION = "0.26.2";   // must equal the version in manifest.json (a test checks it)
+const CARD_VERSION = "0.27.0";   // must equal the version in manifest.json (a test checks it)
 const WIDE_PX = 600;     // card width from which "auto" shows two columns
 const LANDSCAPE_PX = 520;   // narrowest card that still shows two columns when "horizontal" is chosen
 const TIGHT_PX = 640;    // below this the two columns get the compact variant
@@ -241,6 +241,12 @@ class HaAirscanCard extends HTMLElement {
     return rtf.format(Math.round(diff / 86400), "day");
   }
 
+  /** Two-sided feeder scans? The shared switch "Einzug beidseitig (Taster)" is the truth (the remote flips it, too);
+   *  without that entity the choice is only remembered in this browser. */
+  _duplexNow(sib, a) {
+    return sib.duplex_default ? !!a.duplex_default : !!this._ui.duplex;
+  }
+
   _overrides(forBatch) {
     const o = {};
     if (this._ui.resolution !== "default") o.resolution = Number(this._ui.resolution);
@@ -267,12 +273,17 @@ class HaAirscanCard extends HTMLElement {
     if (act === "mode") {
       const v = el.dataset.v;
       ui.source = v === "platen" ? "platen" : "adf";
-      if (v !== "platen") ui.duplex = v === "adf2";
+      if (v !== "platen") {
+        const shared = this._siblings().duplex_default;
+        if (shared) this._hass.callService("switch", v === "adf2" ? "turn_on" : "turn_off", { entity_id: shared });   // the state comes back from Home Assistant
+        else ui.duplex = v === "adf2";
+      }
       this._save(); this._sig = ""; this._update();
     }
     else if (act === "gear") { ui.open = !ui.open; this._sig = ""; this._update(); }
     else if (act === "scan") {
-      if (ui.source === "adf") this._call("scan", { source: "adf", duplex: ui.duplex && this._caps.duplex, ...this._overrides(false) });
+      const st = this._hass.states[this._config.entity];
+      if (ui.source === "adf") this._call("scan", { source: "adf", duplex: this._duplexNow(this._siblings(), st ? st.attributes : {}) && this._caps.duplex, ...this._overrides(false) });
       else this._call("batch_add", this._overrides(true));
     }
     else if (act === "add") this._call("batch_add", this._overrides(true));
@@ -323,6 +334,7 @@ class HaAirscanCard extends HTMLElement {
     if (!caps.adf) ui.source = "platen";
     if (!caps.platen) ui.source = "adf";
     const source = locked ? "platen" : ui.source;
+    const duplexNow = this._duplexNow(sib, a);
     const running = status === "running";
     const settings = a.settings || {};
     const finished = (last && !["unknown", "unavailable"].includes(last.state) ? last.state : a.finished_at) || null;
@@ -344,7 +356,7 @@ class HaAirscanCard extends HTMLElement {
     if (running) {
       const step = String(a.detail || "");
       const generic = /^(Seite \d+ gescannt|Scannt…?( \(Versuch \d+\))?|Scan startet)$/.test(step);   // the counter above already says this
-      const modeText = source === "adf" ? `${t.adf} ${ui.duplex && caps.duplex ? t.duplex_lc : t.simplex}` : t.platen;
+      const modeText = source === "adf" ? `${t.adf} ${duplexNow && caps.duplex ? t.duplex_lc : t.simplex}` : t.platen;
       info = { tone: "run", chip: "running", headline: Number(a.pages || 0) > 0 ? t.scanned_n(Number(a.pages)) : t.scanning, detail: generic || !step ? modeText : step };
     } else if (offline) {
       info = { tone: "err", chip: "offline", chipCls: "unavailable", headline: t.printer_offline, detail: t.printer_offline_hint };
@@ -395,7 +407,7 @@ class HaAirscanCard extends HTMLElement {
       if (caps.duplex) modes.push({ id: "adf2", feeder: true, l1: t.adf, l2: t.duplex_lc });
     }
     if (caps.platen) modes.push({ id: "platen", feeder: false, l1: t.platen, l2: "" });
-    const modeNow = source === "platen" ? "platen" : (ui.duplex && caps.duplex ? "adf2" : "adf1");
+    const modeNow = source === "platen" ? "platen" : (duplexNow && caps.duplex ? "adf2" : "adf1");
     const modeButton = (m) => `<button data-act="mode" data-v="${m.id}" class="${modeNow === m.id ? "on" : ""}" ${running || (locked && m.feeder) ? "disabled" : ""} ${locked && m.feeder ? `title="${esc(t.batch_lock)}"` : ""}>
         <span class="l1">${esc(m.l1)}</span>${m.l2 ? `<small>${esc(m.l2)}</small>` : ""}</button>`;
     const seg = modes.length > 1 ? `<div class="seg">${modes.map(modeButton).join("")}</div>` : "";

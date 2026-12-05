@@ -6,6 +6,7 @@ import asyncio
 from dataclasses import dataclass
 from datetime import timedelta
 import logging
+import time
 from pathlib import Path
 
 import voluptuous as vol
@@ -139,6 +140,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AirscanConfigEntry) -> b
 
     async def _update() -> Status:
         was_online, was_state = tracker.printer_online, tracker.printer_state
+        started = time.monotonic()
         try:
             status = await client.status()
         except EsclError as err:
@@ -151,6 +153,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: AirscanConfigEntry) -> b
                 tracker.update()            # the card shows "printer offline"
                 hass.bus.async_fire(EVENT_PRINTER_OFFLINE, {"entry_id": entry.entry_id, "detail": ""})
             return Status(state=STATE_UNREACHABLE)
+        tracker.status_latency = round(time.monotonic() - started, 2)
+        if tracker.status_latency > 3:   # a printer that wakes up answers late
+            _LOGGER.info("Scanner status answered after %.1f s (the printer was probably in standby)", tracker.status_latency)
+        else:
+            _LOGGER.debug("Scanner status answered after %.2f s", tracker.status_latency)
         if not was_online:
             _LOGGER.info("Scanner reachable again")
         tracker.printer_failures = 0

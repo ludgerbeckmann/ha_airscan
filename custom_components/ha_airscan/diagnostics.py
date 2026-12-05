@@ -27,6 +27,8 @@ async def async_get_config_entry_diagnostics(
         "options": async_redact_data(dict(entry.options), TO_REDACT),
         "capabilities": async_redact_data(asdict(data.capabilities), TO_REDACT),
         "scanner_status": asdict(status) if status else None,
+        "last_scan": data.tracker.last,
+        "status_latency": data.tracker.status_latency,
         "queue": {
             "pending": len(data.outbox.pending),
             "rejected": len(data.outbox.rejected),
