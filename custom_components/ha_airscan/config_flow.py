@@ -351,7 +351,7 @@ def _buttons_schema(d: dict[str, Any], known: list[str]) -> vol.Schema:
     fields[vol.Optional(CONF_CHORD_WINDOW, default=d.get(CONF_CHORD_WINDOW, DEFAULT_CHORD_WINDOW))] = (
         selector.NumberSelector(
             selector.NumberSelectorConfig(
-                min=0.3, max=3, step=0.1, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="s"
+                min=0.5, max=5, step=0.1, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="s"
             )
         )
     )

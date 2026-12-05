@@ -27,7 +27,8 @@ DEFAULT_PAGE_SIZE = "a4"
 DEFAULT_ADF_ALIGN = "auto"
 CONF_DUPLEX_RESET = "duplex_reset_minutes"
 CONF_CHORD_WINDOW = "button_chord_seconds"
-DEFAULT_CHORD_WINDOW = 1.0  # seconds
+DEFAULT_CHORD_WINDOW = 2.0  # seconds (was 1.0: too tight for two thumbs and a radio delay)
+LEGACY_CHORD_WINDOW = 1.0   # the old default, stored by the options dialog of earlier versions
 DEFAULT_BATCH_TIMEOUT = 30  # minutes, 0 = off
 
 COLOR_MODES = ["color", "grayscale"]

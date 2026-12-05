@@ -26,6 +26,8 @@ from homeassistant.loader import async_get_integration
 
 from .const import (
     COLOR_MODES,
+    CONF_CHORD_WINDOW,
+    LEGACY_CHORD_WINDOW,
     CONF_PAPERLESS_TOKEN,
     CONF_PAPERLESS_URL,
     CONF_PAPERLESS_VERIFY_SSL,
@@ -123,6 +125,12 @@ BATCH_DISCARD_SCHEMA = vol.Schema(_ENTRY)
 
 async def async_setup_entry(hass: HomeAssistant, entry: AirscanConfigEntry) -> bool:
     """Set up a scanner."""
+    if entry.options.get(CONF_CHORD_WINDOW) == LEGACY_CHORD_WINDOW:
+        # The options dialog stored the old default (1.0 s) as if it were a choice: drop it so the new default applies.
+        # (Before the update listener is registered, so this does not reload the entry.)
+        hass.config_entries.async_update_entry(
+            entry, options={k: v for k, v in entry.options.items() if k != CONF_CHORD_WINDOW}
+        )
     session = async_get_clientsession(hass, verify_ssl=False)  # printers use self-signed certs
     client = EsclClient(
         session,

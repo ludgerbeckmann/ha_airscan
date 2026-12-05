@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 # Two different scan buttons pressed within this time (either order) switch one-/two-sided instead of scanning.
-CHORD_WINDOW = 1.0
+CHORD_WINDOW = 2.0
 CHORD_ACTIONS = ("adf", "platen")
 
 
