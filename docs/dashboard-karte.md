@@ -11,21 +11,9 @@ type: custom:ha-airscan-card
 entity: sensor.epson_et_3950_series_status   # der Status-Sensor deines Scanners
 ```
 
-Statt YAML gibt es einen **visuellen Editor** mit Status-Sensor, optionalem Titel und Anordnung. Optional in der YAML: `name` (Titel, ersetzt den Gerätenamen in der Kopfzeile), `config_entry` (bei mehreren Scannern) und `layout`:
+Statt YAML gibt es einen **visuellen Editor** mit Status-Sensor und optionalem Titel. Optional in der YAML: `name` (Titel, ersetzt den Gerätenamen in der Kopfzeile), `config_entry` (bei mehreren Scannern).
 
-```yaml
-type: custom:ha-airscan-card
-entity: sensor.epson_et_3950_series_status
-layout: horizontal   # auto (Standard) | vertical | horizontal
-```
-
-- `vertical` (Hochformat): immer alles untereinander, wie bisher.
-- `horizontal` (Querformat): zwei Spalten nebeneinander (links Gerät und Status, rechts Scanart, Optionen und Scannen). Die Karte ist dann deutlich flacher, etwa 40 bis 50 % niedriger. Das braucht **mindestens etwa 520 px Breite**. Ist die Karte schmaler, zum Beispiel auf dem Handy oder in einem schmalen Bereich, steht automatisch alles untereinander. Zwischen 520 und 640 px wird kompakter dargestellt (Feeder-Chip unter dem Namen, Optionen dürfen umbrechen).
-- `auto`: Hochformat, ab etwa 600 px Breite automatisch Querformat.
-
-(Die älteren Namen `single` und `two` funktionieren weiter.)
-
-In der **Bereiche-Ansicht (Sections)** belegt die Karte bei `auto` und `horizontal` die **volle Breite ihres Bereichs** (bei `vertical` wie bisher eine Spalte). Ein Bereich ist oft nur eine Spalte (etwa 500 px) breit; für die Queransicht den Bereich verbreitern: Bereich bearbeiten → Spaltenbreite 2 oder mehr. Die Höhe richtet sich nach dem Inhalt. Welche Kartenversion im Browser läuft, steht in der Browser-Konsole (`AIRSCAN-CARD …`).
+In der Bereiche-Ansicht belegt die Karte eine Spalte eines Bereichs; die Höhe richtet sich nach dem Inhalt. Welche Kartenversion im Browser läuft, steht in der Browser-Konsole (`AIRSCAN-CARD …`).
 
 ## Aufbau
 
