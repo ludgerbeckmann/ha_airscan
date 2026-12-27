@@ -7,7 +7,7 @@
  * Buttons call the ha_airscan services; everything shown comes from the sensors of the
  * integration. No external libraries.
  */
-const CARD_VERSION = "0.27.1";   // must equal the version in manifest.json (a test checks it)
+const CARD_VERSION = "0.28.0";   // must equal the version in manifest.json (a test checks it)
 const WIDE_PX = 600;     // card width from which "auto" shows two columns
 const LANDSCAPE_PX = 520;   // narrowest card that still shows two columns when "horizontal" is chosen
 const TIGHT_PX = 640;    // below this the two columns get the compact variant
@@ -18,7 +18,7 @@ const T = {
     platen: "Flachbett", adf: "Einzug", loaded: "Geladen", empty: "Leer", processing: "Arbeitet", jam: "Papierstau",
     cover_open: "Abdeckung offen", feeder_error: "Fehler",
     simplex: "einseitig", duplex_lc: "beidseitig", scan: "Scannen",
-    scanning: "Scannt …", cancel: "Abbrechen", notice_cancelled: "Scan abgebrochen", notice_cancelled_detail: "Der Auftrag wurde am Scanner gelöscht.", retry: "Erneut versuchen", add_page: "+ Seite", send: "Senden", discard: "Verwerfen",
+    scanning: "Scannt …", retry_short: "Nochmal", cancel: "Abbrechen", notice_cancelled: "Scan abgebrochen", notice_cancelled_detail: "Der Auftrag wurde am Scanner gelöscht.", retry: "Erneut versuchen", add_page: "+ Seite", send: "Senden", discard: "Verwerfen",
     last_scan: "Letzter Scan", pages_n: (n) => `${n} ${n === 1 ? "Seite" : "Seiten"}`,
     pages_scanned: "Seiten gescannt", in_batch: (n) => `${n} ${n === 1 ? "Seite" : "Seiten"} im Stapel`,
     batch_hint: "Noch eine Seite? Auf das Flachbett legen.", auto_send: (m) => `Wird in ${m} min automatisch gesendet`,
@@ -41,7 +41,7 @@ const T = {
     platen: "Flatbed", adf: "Feeder", loaded: "Loaded", empty: "Empty", processing: "Busy", jam: "Jam",
     cover_open: "Cover open", feeder_error: "Error",
     simplex: "one-sided", duplex_lc: "two-sided", scan: "Scan",
-    scanning: "Scanning …", cancel: "Cancel", notice_cancelled: "Scan cancelled", notice_cancelled_detail: "The job was deleted on the scanner.", retry: "Try again", add_page: "+ Page", send: "Send", discard: "Discard",
+    scanning: "Scanning …", retry_short: "Retry", cancel: "Cancel", notice_cancelled: "Scan cancelled", notice_cancelled_detail: "The job was deleted on the scanner.", retry: "Try again", add_page: "+ Page", send: "Send", discard: "Discard",
     last_scan: "Last scan", pages_n: (n) => `${n} ${n === 1 ? "page" : "pages"}`,
     pages_scanned: "pages scanned", in_batch: (n) => `${n} ${n === 1 ? "page" : "pages"} in the batch`,
     batch_hint: "Another page? Put it on the flatbed.", auto_send: (m) => `Sent automatically in ${m} min`,
@@ -71,19 +71,21 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const STYLE = `
 :host{display:block;min-width:0;box-sizing:border-box}
 ha-card{color:var(--primary-text-color);box-sizing:border-box;width:100%}
-.body{padding:16px;display:flex;flex-direction:column;gap:12px}
-.col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.body{padding:12px;display:flex;flex-direction:column;gap:8px}
+.col{display:flex;flex-direction:column;gap:6px;min-width:0}
 /* two columns: left the status, right the controls; the card needs about 560 px for it */
-.body.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+.body.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:stretch}
+.body.two .seg{flex:1}   /* the mode buttons are the scan buttons: as big as the room allows */
 /* between about 520 and 640 px: name above the feeder chip, option pills may wrap instead of being cut off */
 .body.tight .head{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center}
 .body.tight .head .chip.feeder{grid-column:1/-1;justify-self:start}
-.body.tight .opts{flex-wrap:wrap}
+.body.tight .opts{flex-wrap:wrap;gap:4px}
+.body.tight .pill{padding:4px 7px}
 .body.tight .pill{overflow:visible}
-.head{display:flex;align-items:center;gap:12px}
-.logo{width:44px;height:44px;flex:none;border-radius:12px;background:var(--secondary-background-color);display:grid;place-items:center}
-.logo svg{width:30px;height:30px}
-.name{flex:1;min-width:0;font-weight:600;font-size:15px;line-height:1.2;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.head{display:flex;align-items:center;gap:10px}
+.logo{width:32px;height:32px;flex:none;border-radius:9px;background:var(--secondary-background-color);display:grid;place-items:center}
+.logo svg{width:24px;height:24px}
+.name{flex:1;min-width:0;font-weight:600;font-size:14px;line-height:1.15;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .chip{flex:none;font-size:12px;font-weight:600;padding:5px 11px;border-radius:99px;white-space:nowrap}
 .chip.feeder{font-size:11.5px;padding:4px 10px;background:var(--secondary-background-color);color:var(--secondary-text-color)}
 .chip.feeder.loaded{background:color-mix(in srgb,var(--success-color,#15a850) 18%,transparent);color:var(--success-color,#15a850)}
@@ -94,16 +96,16 @@ ha-card{color:var(--primary-text-color);box-sizing:border-box;width:100%}
 .chip.batch,.chip.queued,.chip.notice{background:color-mix(in srgb,var(--warning-color,#ffa600) 22%,transparent);color:var(--warning-color,#b97700)}
 .chip.error,.chip.unavailable{background:color-mix(in srgb,var(--error-color,#db4437) 16%,transparent);color:var(--error-color,#db4437)}
 /* the one status area: always the same height, whatever it says */
-.status{box-sizing:border-box;height:88px;border-radius:12px;padding:10px 12px;background:var(--secondary-background-color);display:flex;flex-direction:column;gap:4px;overflow:hidden}
+.status{box-sizing:border-box;height:68px;border-radius:12px;padding:6px 10px;background:var(--secondary-background-color);display:flex;flex-direction:column;gap:1px;overflow:hidden}
 .status.ok{background:color-mix(in srgb,var(--success-color,#15a850) 12%,var(--secondary-background-color))}
 .status.warn{background:color-mix(in srgb,var(--warning-color,#ffa600) 16%,var(--secondary-background-color))}
 .status.err{background:color-mix(in srgb,var(--error-color,#db4437) 12%,var(--secondary-background-color))}
 .status.run{background:color-mix(in srgb,var(--primary-color) 10%,var(--secondary-background-color))}
-.srow{display:flex;align-items:center;gap:8px;min-height:26px}
+.srow{display:flex;align-items:center;gap:8px;min-height:24px}
 .headline{flex:1;min-width:0;font-weight:600;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.detail{font-size:12.5px;line-height:1.3;color:var(--secondary-text-color);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.detail{font-size:12px;line-height:1.25;color:var(--secondary-text-color);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
 .act{flex:none;font-size:12.5px;font-weight:600;color:var(--primary-color);text-decoration:none;border:1.5px solid var(--primary-color);border-radius:8px;padding:3px 10px;background:transparent;font-family:inherit;cursor:pointer;white-space:nowrap}
-.beam{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;height:6px}
+.beam{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;height:4px}
 .beam i{border-radius:4px;opacity:.28;background:var(--c)}
 .beam i:nth-child(1){--c:#0773BB}.beam i:nth-child(2){--c:#29ACE2}.beam i:nth-child(3){--c:#15A850}
 .beam i:nth-child(4){--c:#FDDE0A}.beam i:nth-child(5){--c:#ED078E}.beam i:nth-child(6){--c:#EC2029}
@@ -114,25 +116,25 @@ ha-card{color:var(--primary-text-color);box-sizing:border-box;width:100%}
 @keyframes pulse{50%{opacity:.35}}
 .beam.error i{background:var(--error-color,#db4437);opacity:1}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--secondary-background-color);border-radius:12px;padding:4px;gap:4px}
-.seg button{border:0;background:transparent;border-radius:9px;padding:8px 4px;font:inherit;font-weight:600;font-size:14px;line-height:1.15;color:var(--secondary-text-color);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;min-width:0}
+.seg button{min-height:62px;border:0;background:transparent;border-radius:9px;padding:6px 4px;font:inherit;font-weight:600;font-size:14px;line-height:1.15;color:var(--secondary-text-color);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;min-width:0}
 .seg .l1{display:flex;align-items:center;gap:6px}
-.seg button.on{background:var(--card-background-color,#fff);color:var(--primary-text-color);box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.seg button.on{background:var(--primary-color);color:var(--text-primary-color,#fff);box-shadow:0 1px 3px rgba(0,0,0,.2)}
 .seg button[disabled]{opacity:.5;cursor:not-allowed}
+.seg .go{font-weight:700;font-size:12px;white-space:nowrap}
 .seg small{font-weight:500;font-size:11.5px}
-.opts{display:flex;flex-wrap:nowrap;gap:6px;align-items:center;min-height:34px}
+.opts{display:flex;flex-wrap:nowrap;gap:6px;align-items:center;min-height:36px}
 .opts.off{opacity:.45;pointer-events:none}
 .pill{font-size:12px;background:var(--secondary-background-color);color:var(--secondary-text-color);padding:5px 9px;border-radius:99px;font-weight:500;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .pill.set{color:var(--primary-color)}
-.gear{flex:none;margin-left:auto;border:0;background:transparent;color:var(--secondary-text-color);font-size:28px;line-height:1;cursor:pointer;padding:0 4px}
+.gear{flex:none;margin-left:auto;border:0;background:transparent;color:var(--secondary-text-color);font-size:26px;line-height:1;cursor:pointer;padding:0 4px}
 .gear.on{color:var(--primary-color)}
 .panel{background:var(--secondary-background-color);border-radius:12px;padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}
 .panel h4{grid-column:1/-1;margin:0;font-size:12.5px;font-weight:600;color:var(--secondary-text-color)}
 .panel label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--secondary-text-color)}
 .panel select{font:inherit;font-size:14px;padding:8px;border-radius:8px;border:1px solid var(--divider-color);background:var(--card-background-color);color:var(--primary-text-color)}
 .actions{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
-.primary,.secondary{box-sizing:border-box;height:48px;border-radius:12px;font:inherit;font-weight:600;font-size:15px;padding:0 6px;width:100%;cursor:pointer;white-space:nowrap}
+.primary,.secondary{box-sizing:border-box;height:36px;border-radius:12px;font:inherit;font-weight:600;font-size:15px;padding:0 6px;width:100%;cursor:pointer;white-space:nowrap}
 .primary{border:0;background:var(--primary-color);color:var(--text-primary-color,#fff)}
-.primary[disabled]{background:var(--secondary-background-color);color:var(--secondary-text-color);cursor:default}
 .secondary{border:1.5px solid var(--primary-color);background:transparent;color:var(--primary-color);font-size:14px}
 .secondary.danger{border-color:var(--error-color,#db4437);color:var(--error-color,#db4437)}
 .toast{font-size:12.5px;color:var(--error-color,#db4437)}
@@ -411,9 +413,16 @@ class HaAirscanCard extends HTMLElement {
     }
     if (caps.platen) modes.push({ id: "platen", feeder: false, l1: t.platen, l2: "" });
     const modeNow = source === "platen" ? "platen" : (duplexNow && caps.duplex ? "adf2" : "adf1");
-    const modeButton = (m) => `<button data-act="mode" data-v="${m.id}" class="${modeNow === m.id ? "on" : ""}" ${running || (locked && m.feeder) ? "disabled" : ""} ${locked && m.feeder ? `title="${esc(t.batch_lock)}"` : ""}>
-        <span class="l1">${esc(m.l1)}</span>${m.l2 ? `<small>${esc(m.l2)}</small>` : ""}</button>`;
-    const seg = modes.length > 1 ? `<div class="seg">${modes.map(modeButton).join("")}</div>` : "";
+    // One tap selects a mode, a tap on the selected mode scans (on the flatbed with an open batch: the next page).
+    const modeButton = (m) => {
+      const on = modeNow === m.id;
+      const act = !on ? "mode" : locked && m.id === "platen" ? "add" : "scan";
+      const go = !on ? "" : running ? t.scanning : locked && m.id === "platen" ? t.add_page : `▶ ${status === "error" ? t.retry_short : t.scan}`;
+      const disabled = running || (locked && m.feeder) || (on && status === "unavailable");
+      return `<button data-act="${act}" data-v="${m.id}" class="${on ? "on" : ""}" ${disabled ? "disabled" : ""} ${locked && m.feeder ? `title="${esc(t.batch_lock)}"` : ""}>
+        <span class="l1">${esc(m.l1)}</span>${m.l2 ? `<small>${esc(m.l2)}</small>` : ""}${go ? `<span class="go">${esc(go)}</span>` : ""}</button>`;
+    };
+    const seg = `<div class="seg">${modes.map(modeButton).join("")}</div>`;
 
     // ---- options row (dimmed while scanning or while a batch is open) + settings panel ----------
     const off = running || locked;
@@ -442,12 +451,10 @@ class HaAirscanCard extends HTMLElement {
         </div>`;
     }
 
-    // ---- buttons: one row, always the same height --------------------------------------------------
-    let actions;
-    if (running && a.cancellable) actions = `<div class="actions"><button class="secondary danger" data-act="cancel">${esc(t.cancel)}</button></div>`;
-    else if (running) actions = `<div class="actions"><button class="primary" disabled>${esc(t.scanning)}</button></div>`;
-    else if (locked) actions = `<div class="actions"><button class="secondary" data-act="add">${esc(t.add_page)}</button><button class="primary" data-act="send">${esc(t.send)}</button><button class="secondary danger" data-act="discard">${esc(t.discard)}</button></div>`;
-    else actions = `<div class="actions"><button class="primary" data-act="scan" ${status === "unavailable" ? "disabled" : ""}>${esc(status === "error" ? t.retry : t.scan)}</button></div>`;
+    // ---- the row below the modes: options, or what an open batch / a running scan needs (same height) ----
+    let row = opts;
+    if (running && a.cancellable) row = `<div class="actions"><button class="secondary danger" data-act="cancel">${esc(t.cancel)}</button></div>`;
+    else if (!running && locked) row = `<div class="actions"><button class="primary" data-act="send">${esc(t.send)}</button><button class="secondary danger" data-act="discard">${esc(t.discard)}</button></div>`;
 
     root.innerHTML = `<style>${STYLE}</style><ha-card data-version="${CARD_VERSION}" data-layout="${this._two ? "horizontal" : "vertical"}"><div class="body ${this._two ? "two" : ""} ${this._tight ? "tight" : ""}">
       <div class="col">
@@ -456,7 +463,7 @@ class HaAirscanCard extends HTMLElement {
         ${statusBox}
       </div>
       <div class="col">
-        ${seg}${opts}${panel}${actions}
+        ${seg}${row}${panel}
         ${this._toast ? `<div class="toast">${esc(this._toast)}</div>` : ""}
       </div>
     </div></ha-card>`;
