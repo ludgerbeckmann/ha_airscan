@@ -36,16 +36,16 @@ const assert = require("assert");
     const tick = () => new Promise((r) => setTimeout(r, 0));
 
     const c = mount({ status: "idle" }, document.body);      // default source = feeder
-    out.defaultFeeder = root(c).querySelector('[data-act="mode"][data-v="adf1"]').classList.contains("on");
+    out.defaultFeeder = root(c).querySelector('[data-v="adf1"]').classList.contains("on");
     out.modes = [...root(c).querySelectorAll('.seg button')].map((b) => b.dataset.v);
     const rowTops = (card) => [...new Set([...root(card).querySelectorAll('.opts > *')].map((e) => { const b = e.getBoundingClientRect(); return Math.round((b.top + b.height / 2) / 4); }))].length;   // vertical centres, 4px tolerance
     out.optsRows = rowTops(c);
     out.simplex = c._hass.calls.length === 0 && (click(c, '[data-act="scan"]'), c._hass.calls.slice());
     c._hass.calls.length = 0;
-    click(c, '[data-act="mode"][data-v="platen"]'); await tick();
+    click(c, '[data-v="platen"]'); await tick();
     click(c, '[data-act="scan"]'); out.glass = c._hass.calls.slice();
-    click(c, '[data-act="mode"][data-v="adf2"]'); await tick();
-    out.duplexOn = root(c).querySelector('[data-act="mode"][data-v="adf2"]').classList.contains("on");
+    click(c, '[data-v="adf2"]'); await tick();
+    out.duplexOn = root(c).querySelector('[data-v="adf2"]').classList.contains("on");
     click(c, '[data-act="scan"]'); out.adfDuplex = c._hass.calls.slice();
     click(c, '[data-act="gear"]'); await tick();
     const sel = root(c).querySelector('[data-set="resolution"]'); sel.value = "600"; sel.dispatchEvent(new Event("change", { bubbles: true })); await tick();
@@ -56,7 +56,14 @@ const assert = require("assert");
     const b = mount({ status: "batch", attrs: { batch_pages: 2 } }, document.body);
     click(b, '[data-act="add"]'); click(b, '[data-act="send"]'); click(b, '[data-act="discard"]');
     out.batch = b._hass.calls.slice();
-    out.batchAdfDisabled = root(b).querySelector('[data-act="mode"][data-v="adf1"]').disabled && root(b).querySelector('[data-act="mode"][data-v="adf2"]').disabled;
+    out.batchAdfDisabled = root(b).querySelector('[data-v="adf1"]').disabled && root(b).querySelector('[data-v="adf2"]').disabled;
+
+    // the selected mode is the scan button: first tap selects, second tap scans
+    const tt = mount({ status: "idle", ui: { source: "adf" } }, document.body);
+    click(tt, '[data-v="platen"]'); await tick();
+    out.tap = { first: tt._hass.calls.length, label: root(tt).querySelector('[data-v="platen"] .go').textContent };
+    click(tt, '[data-v="platen"]'); out.tap.second = tt._hass.calls.map((x) => x[1]);
+    out.tap.buttons = root(tt).querySelectorAll(".primary").length;
 
     const cx = mount({ status: "running", attrs: { cancellable: true, detail: "Scanner wird aufgewärmt" } }, document.body);
     out.cancelLabel = root(cx).querySelector('[data-act="cancel"]').textContent;
@@ -93,8 +100,9 @@ const assert = require("assert");
     const sh = mount({ status: "idle", sharedDuplex: true, ui: { source: "adf", duplex: false }, attrs: { duplex_default: true } }, document.body);
     out.shared = { followsRemote: root(sh).querySelector('[data-v="adf2"]').classList.contains("on") };   // the browser says one-sided, the shared switch says two-sided
     click(sh, '[data-act="scan"]'); out.shared.scanDuplex = sh._hass.calls.slice(-1)[0];
-    click(sh, '[data-act="mode"][data-v="adf1"]'); out.shared.toOneSided = sh._hass.calls.slice(-1)[0];
-    click(sh, '[data-act="mode"][data-v="adf2"]'); out.shared.toTwoSided = sh._hass.calls.slice(-1)[0];
+    click(sh, '[data-v="adf1"]'); out.shared.toOneSided = sh._hass.calls.slice(-1)[0];
+    const one = mount({ status: "idle", sharedDuplex: true, ui: { source: "adf" }, attrs: { duplex_default: false } }, document.body);
+    click(one, '[data-v="adf2"]'); out.shared.toTwoSided = one._hass.calls.slice(-1)[0];
     const flipped = mount({ status: "idle", sharedDuplex: true, ui: { source: "adf" }, attrs: { duplex_default: false } }, document.body);
     out.shared.before = root(flipped).querySelector('[data-v="adf1"]').classList.contains("on");
     flipped.hass = { ...flipped._hass, states: { ...flipped._hass.states, "sensor.epson_status": { ...flipped._hass.states["sensor.epson_status"], attributes: { ...flipped._hass.states["sensor.epson_status"].attributes, duplex_default: true } } } };
@@ -125,7 +133,7 @@ const assert = require("assert");
     out.editorEmitted = emitted;
 
     const r = mount({ status: "running" }, document.body);
-    out.runningDisabled = root(r).querySelector(".primary").disabled;
+    out.runningDisabled = [...root(r).querySelectorAll(".seg button")].every((b) => b.disabled);
 
     const d = mount({ status: "done", attrs: { pages: 6, destination: "paperless", document_id: 123 } }, document.body);
     out.link = root(d).querySelector(".status a.act").href;
@@ -136,7 +144,7 @@ const assert = require("assert");
 
     localStorage.clear();   // the card remembers source/duplex per entity
     const e = mount({ status: "idle", lang: "en" }, document.body);
-    out.en = root(e).querySelector(".primary").textContent;
+    out.en = root(e).querySelector(".seg .go").textContent;
 
     const q = mount({ status: "queued", queue: { count: 2, next: 240000, rejected: 1, items: [{ last_error: "boom" }] } }, document.body);
     click(q, '[data-act="retry"]');
@@ -163,7 +171,7 @@ const assert = require("assert");
     out.feederChip = root(fc).querySelector(".chip.feeder")?.textContent;
     out.chipOrder = [root(fc).querySelector(".head .chip.feeder").textContent, root(fc).querySelector(".status .chip").textContent];
     out.noDots = root(fc).querySelector(".dot") === null && root(fc).querySelector(".feeder-hint") === null;
-    out.scanLabel = root(fc).querySelector('[data-act="scan"]').textContent;
+    out.scanLabel = root(fc).querySelector('[data-act="scan"] .go').textContent;
     out.gearSize = parseFloat(getComputedStyle(root(fc).querySelector(".gear")).fontSize);
     const nm = root(fc).querySelector(".name"); out.nameWhole = nm.textContent === "EPSON ET-3950 Series" && nm.scrollHeight <= nm.clientHeight + 1;
     out.headHeight = Math.round(root(fc).querySelector(".head").getBoundingClientRect().height);
@@ -172,7 +180,7 @@ const assert = require("assert");
     const fu = mount({ status: "idle", feeder: "unavailable" }, document.body);
     out.noFeederChipOffline = root(fu).querySelector(".chip.feeder") === null;
     const ferr = mount({ status: "error", ui: { source: "adf" } }, document.body);
-    out.retryLabel = root(ferr).querySelector('[data-act="scan"]').textContent;
+    out.retryLabel = root(ferr).querySelector('[data-act="scan"] .go').textContent;
 
     // --- the card must not change its size from state to state ---
     localStorage.clear();
@@ -245,6 +253,7 @@ const assert = require("assert");
   assert.deepStrictEqual(result.adfOverrides[2], ["ha_airscan", "scan", { source: "adf", duplex: true, resolution: 600, skip_blank: false }]);
   assert.ok(result.pills.includes("600 dpi"), JSON.stringify(result.pills));
   assert.deepStrictEqual(result.batch.map((x) => x[1]), ["batch_add", "batch_send", "batch_discard"]);
+  assert.deepStrictEqual(result.tap, { first: 0, label: "▶ Scannen", second: ["batch_add"], buttons: 0 });
   assert.deepStrictEqual(result.layouts, { wideAuto: true, narrowAuto: false, midAuto: false, horizontalMid: true, horizontalPhone: false,
     vertical: false, oldNameTwo: true, tightMid: true, tightWide: false });
   assert.deepStrictEqual(result.ingesting, { scanDisabled: false, modesDisabled: false, chip: "Verarbeitet",
@@ -278,28 +287,28 @@ const assert = require("assert");
   assert.strictEqual(result.runningDisabled, true);
   assert.strictEqual(result.link, "http://paperless.local:8000/documents/123/details");
   assert.strictEqual(result.toast, "Scanner is busy");
-  assert.strictEqual(result.en, "Scan");
+  assert.strictEqual(result.en, "▶ Scan");
   assert.ok(/nicht gefunden/.test(result.missing));
   assert.strictEqual(result.nameWhole, true, "the device name must not be cut off (360 px)");
   assert.ok(result.headHeight <= 46, "header height " + result.headHeight);
   assert.strictEqual(result.feederChip, "Einzug: Geladen");
   assert.deepStrictEqual(result.chipOrder, ["Einzug: Geladen", "Bereit"]);
   assert.strictEqual(result.noDots, true, "no coloured dots, no hint text");
-  assert.strictEqual(result.scanLabel, "Scannen");
+  assert.strictEqual(result.scanLabel, "▶ Scannen");
   assert.ok(result.gearSize >= 26, "gear size " + result.gearSize);
   assert.deepStrictEqual(result.feederEmpty, ["Einzug: Leer", true]);
   assert.strictEqual(result.noFeederChipOffline, true);
-  assert.strictEqual(result.retryLabel, "Erneut versuchen");
+  assert.strictEqual(result.retryLabel, "▶ Nochmal");
   for (const width of [360, 320]) {
     const hs = Object.entries(result.heights).filter(([k]) => k.endsWith("@" + width)).map(([, v]) => v);
     assert.ok(Math.max(...hs) - Math.min(...hs) <= 1, `card height changes between states at ${width} px: ` + JSON.stringify(result.layoutHeights));
   }
   for (const [k, [text, whole]] of Object.entries(result.headline)) assert.ok(whole, `headline of "${k}" is cut off: ${text}`);
-  assert.deepStrictEqual(result.batchButtons, ["+ Seite", "Senden", "Verwerfen"]);
+  assert.deepStrictEqual(result.batchButtons, ["Senden", "Verwerfen"]);   // "+ Seite" is the selected Flachbett button
   assert.strictEqual(result.batchOneRow, true, "the three batch buttons share one row");
   assert.strictEqual(result.statusAreas, 1, "exactly one status area");
   assert.strictEqual(result.oldBanners, 0, "no separate banners any more");
-  assert.strictEqual(result.statusHeight, 88);
+  assert.strictEqual(result.statusHeight, 68);
   assert.deepStrictEqual(result.notice, ["Hinweis", "Leere Seite erkannt", "Nicht zum Stapel hinzugefügt."]);
   assert.strictEqual(result.noticeWithBatch, "Nicht zum Stapel hinzugefügt. 2 Seiten im Stapel");
   assert.strictEqual(result.noticeStale, "Bereit", "the hint disappears after ten minutes");

@@ -37,7 +37,8 @@ Die Karte ändert ihre Größe nicht, egal in welchem Zustand sie ist.
 - **Einseitig/beidseitig ist ein gemeinsamer Zustand:** Die Karte zeigt den Schalter „Einzug beidseitig (Taster)“. Schaltest du per Taster um, springt die Karte mit; klickst du auf der Karte auf „einseitig“ oder „beidseitig“, setzt sie denselben Schalter (gilt dann auch für den Taster und alle Geräte). Ohne diesen Schalter (Scanner ohne Duplex) merkt sich die Karte die Wahl nur im Browser.
 - **Scanart** in drei Segmenten: **Einzug einseitig**, **Einzug beidseitig** (nur wenn der Scanner Duplex kann) oder **Flachbett**.
 - **Optionen** (Auflösung, Farbe, Format, Leerseiten) für den **nächsten Scan** über das Zahnrad; sie werden im Browser gemerkt, die Integrationsoptionen bleiben unverändert.
-- **Knöpfe:** „Scannen“; während des Scannens steht dort **Abbrechen** (löscht den Auftrag am Scanner, auch beim Aufwärmen). Bei offenem Stapel stehen **+ Seite**, **Senden** und **Verwerfen** in einer Reihe, die Optionen sind abgeblendet.
+- **Scannen über die Scanart:** Es gibt keinen eigenen Scan-Knopf. Der ausgewählte Modus ist farbig und zeigt **▶ Scannen**. Ein Tipp auf einen anderen Modus wählt ihn nur aus, ein Tipp auf den ausgewählten startet den Scan (einmal tippen zum Wählen, noch einmal zum Scannen; der schon ausgewählte Modus startet mit einem Tipp).
+- **Zeile darunter:** die Optionen. Bei offenem Stapel stehen dort **Senden** und **Verwerfen** (die nächste Seite kommt über **+ Seite** im Flachbett-Feld), während des Scannens **Abbrechen** (löscht den Auftrag am Scanner, auch beim Aufwärmen).
 
 Farben und Schrift folgen dem Theme.
 
