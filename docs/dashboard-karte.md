@@ -26,7 +26,7 @@ Die Karte ändert ihre Größe nicht, egal in welchem Zustand sie ist.
 - **Scanart** in drei Segmenten: **Einzug einseitig**, **Einzug beidseitig** (nur wenn der Scanner Duplex kann) oder **Flachbett**.
 - **Optionen** (Auflösung, Farbe, Format, Leerseiten) für den **nächsten Scan** über das Zahnrad; sie werden im Browser gemerkt, die Integrationsoptionen bleiben unverändert.
 - **Scannen über die Scanart:** Es gibt keinen eigenen Scan-Knopf. Der ausgewählte Modus ist farbig und zeigt **▶ Scannen**. Ein Tipp auf einen anderen Modus wählt ihn nur aus, ein Tipp auf den ausgewählten startet den Scan (einmal tippen zum Wählen, noch einmal zum Scannen; der schon ausgewählte Modus startet mit einem Tipp).
-- **Zeile darunter:** die Optionen. Bei offenem Stapel stehen dort **Senden** und **Verwerfen** (die nächste Seite kommt über **+ Seite** im Flachbett-Feld), während des Scannens **Abbrechen** (löscht den Auftrag am Scanner, auch beim Aufwärmen).
+- **Aufbau von oben nach unten:** Kopfzeile, Status, Optionen (dpi, Farbe, Format, Leerseiten, Zahnrad), ganz unten die Scanart-Schaltflächen. Bei offenem Stapel stehen statt der Optionen **Senden** und **Verwerfen** (die nächste Seite kommt über **+ Seite** im Flachbett-Feld), während des Scannens **Abbrechen** (löscht den Auftrag am Scanner, auch beim Aufwärmen).
 
 Farben und Schrift folgen dem Theme.
 

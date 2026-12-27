@@ -7,7 +7,7 @@
  * Buttons call the ha_airscan services; everything shown comes from the sensors of the
  * integration. No external libraries.
  */
-const CARD_VERSION = "0.29.0";   // must equal the version in manifest.json (a test checks it)
+const CARD_VERSION = "0.29.1";   // must equal the version in manifest.json (a test checks it)
 
 
 const T = {
@@ -411,7 +411,8 @@ class HaAirscanCard extends HTMLElement {
         </div>`;
     }
 
-    // ---- the row below the modes: options, or what an open batch / a running scan needs (same height) ----
+    // ---- the row above the modes: options, or what an open batch / a running scan needs (same height) ----
+    // The mode buttons stay at the very bottom, in the same place in every state.
     let row = opts;
     if (running && a.cancellable) row = `<div class="actions"><button class="secondary danger" data-act="cancel">${esc(t.cancel)}</button></div>`;
     else if (!running && locked) row = `<div class="actions"><button class="primary" data-act="send">${esc(t.send)}</button><button class="secondary danger" data-act="discard">${esc(t.discard)}</button></div>`;
@@ -419,8 +420,9 @@ class HaAirscanCard extends HTMLElement {
     root.innerHTML = `<style>${STYLE}</style><ha-card data-version="${CARD_VERSION}"><div class="body">
       <div class="head"><div class="logo">${LOGO}</div><div class="name" title="${esc(name)}">${esc(name)}</div>${feederChip}</div>
       <div class="beam ${beam}"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-      ${statusBox}${seg}${row}${panel}
+      ${statusBox}${row}${panel}
       ${this._toast ? `<div class="toast">${esc(this._toast)}</div>` : ""}
+      ${seg}
     </div></ha-card>`;
   }
 }
