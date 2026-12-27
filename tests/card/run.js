@@ -62,6 +62,13 @@ const assert = require("assert");
     click(tt, '[data-v="platen"]'); out.tap.second = tt._hass.calls.map((x) => x[1]);
     out.tap.buttons = root(tt).querySelectorAll(".primary").length;
 
+    // the buttons sit at the bottom: the settings are above them, also with the settings panel open or a batch waiting
+    const bottom = (card) => root(card).querySelector(".body").lastElementChild.className;
+    const above = (card, sel) => root(card).querySelector(sel).getBoundingClientRect().bottom <= root(card).querySelector(".seg").getBoundingClientRect().top + 1;
+    const bi = mount({ status: "idle" }, document.body), bb = mount({ status: "batch", attrs: { batch_pages: 2 } }, document.body);
+    click(bi, '[data-act="gear"]'); await tick();
+    out.atBottom = [bottom(bi), above(bi, ".opts"), above(bi, ".panel"), bottom(bb), above(bb, ".actions")];
+
     const cx = mount({ status: "running", attrs: { cancellable: true, detail: "Scanner wird aufgewärmt" } }, document.body);
     out.cancelLabel = root(cx).querySelector('[data-act="cancel"]').textContent;
     click(cx, '[data-act="cancel"]'); out.cancelCall = cx._hass.calls.slice();
@@ -231,6 +238,7 @@ const assert = require("assert");
   assert.deepStrictEqual(result.adfOverrides[2], ["ha_airscan", "scan", { source: "adf", duplex: true, resolution: 600, skip_blank: false }]);
   assert.ok(result.pills.includes("600 dpi"), JSON.stringify(result.pills));
   assert.deepStrictEqual(result.batch.map((x) => x[1]), ["batch_add", "batch_send", "batch_discard"]);
+  assert.deepStrictEqual(result.atBottom, ["seg", true, true, "seg", true]);
   assert.deepStrictEqual(result.tap, { first: 0, label: "▶ Scannen", second: ["batch_add"], buttons: 0 });
   assert.deepStrictEqual(result.ingesting, { scanDisabled: false, modesDisabled: false, chip: "Verarbeitet",
     detail: "Paperless verarbeitet das Dokument…", call: ["ha_airscan", "scan"] });
