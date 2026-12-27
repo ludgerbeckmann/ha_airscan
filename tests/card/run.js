@@ -22,9 +22,6 @@ const assert = require("assert");
       queue: { count: 2, next: 4 * 60000, items: [{ title: "Scan 2026-10-29 21:10", last_error: "ClientConnectorError: Cannot connect to host paperless:8000" }] } });
     mount({ cap: "7 · Drucker offline", status: "idle", feeder: "unavailable", attrs: { printer_online: false, printer_state: null } });
     mount({ cap: "8 · Dunkel (Stapel)", status: "batch", dark: true, attrs: { batch_pages: 3, batch_expires_at: iso(24 * 60000) } });
-    mount({ cap: "9a · Querformat bei 560 px (kompakt)", status: "idle", feeder: "empty", ui: { source: "adf" }, config: { layout: "horizontal" } }, window.boxed(560));
-    mount({ cap: "9 · Zwei Spalten (layout: two)", status: "done", ui: { source: "adf", duplex: true }, config: { layout: "two" }, attrs: { pages: 6, destination: "paperless", document_id: 123 }, last: iso(-2 * 60000) }, window.boxed(900));
-    mount({ cap: "10 · Zwei Spalten, läuft, dunkel", status: "running", dark: true, ui: { source: "adf" }, config: { layout: "two" }, attrs: { pages: 3, cancellable: true, detail: "Seite 3 gescannt" } }, window.boxed(900));
   });
   await page.screenshot({ path: process.argv[2] || "card.png", fullPage: true });
 
@@ -71,23 +68,9 @@ const assert = require("assert");
     const cn = mount({ status: "idle", attrs: { notice: "cancelled", notice_at: iso(-30000) } }, document.body);
     out.cancelNotice = root(cn).querySelector(".headline, .status")?.textContent || root(cn).textContent;
 
-    // layout: two columns when asked for or (auto) when wide; never when "single"
-    const wide = window.boxed(900), narrow = window.boxed(478), phone = window.boxed(390), mid = window.boxed(560), single = window.boxed(900), alias = window.boxed(560);
-    const lw = mount({ status: "idle" }, wide), ln = mount({ status: "idle" }, narrow);
-    const lf = mount({ status: "idle", config: { layout: "horizontal" } }, mid), ls = mount({ status: "idle", config: { layout: "vertical" } }, single);
-    const lp = mount({ status: "idle", config: { layout: "horizontal" } }, phone), la = mount({ status: "idle", config: { layout: "two" } }, alias);
-    const lm = mount({ status: "idle" }, window.boxed(560));
-    await new Promise((r) => setTimeout(r, 120));           // ResizeObserver
-    const two = (c) => !!root(c).querySelector(".body.two");
-    const tight = (c) => !!root(c).querySelector(".body.tight");
-    out.layouts = { wideAuto: two(lw), narrowAuto: two(ln), midAuto: two(lm), horizontalMid: two(lf), horizontalPhone: two(lp), vertical: two(ls), oldNameTwo: two(la), tightMid: tight(lf), tightWide: tight(lw) };
-    const cols = [...root(lw).querySelectorAll(".body > .col")].map((e) => e.getBoundingClientRect());
-    out.sideBySide = cols.length === 2 && cols[0].right <= cols[1].left + 1 && Math.abs(cols[0].top - cols[1].top) < 2;
-    out.layoutHeights = [Math.round(lw.getBoundingClientRect().height), Math.round(ln.getBoundingClientRect().height)];
-    out.noOverflow = [lw, ln, lf, ls, lp].every((c) => root(c).querySelector(".body").scrollWidth <= root(c).querySelector(".body").clientWidth + 1);
-    out.gridOptions = lw.getGridOptions();
-    out.gridVertical = ls.getGridOptions();
-    out.sizes = [lw.getCardSize(), ln.getCardSize()];
+    // one layout only: an old "layout" setting changes nothing, the card takes one column of a section
+    const old = mount({ status: "idle", config: { layout: "horizontal" } }, window.boxed(900));
+    out.oneLayout = { columns: !!root(old).querySelector(".body.two, .col"), gridOptions: old.getGridOptions(), size: old.getCardSize() };
 
     // uploaded, Paperless still working: the scanner is free, so the card stays usable (and says what is going on)
     const ing = mount({ status: "running", ui: { source: "adf" }, attrs: { ingesting: true, pages: 2, detail: "Paperless verarbeitet das Dokument…" } }, document.body);
@@ -109,27 +92,22 @@ const assert = require("assert");
     out.shared.afterRemote = root(flipped).querySelector('[data-v="adf2"]').classList.contains("on");
 
     // editing: Home Assistant calls setConfig on the card that is already shown, and the card must change at once
-    const rbox = window.boxed(800);
-    const rc = mount({ status: "idle" }, rbox);
-    await new Promise((r) => setTimeout(r, 120));
-    out.reconfig = [two(rc)];
-    rc.setConfig({ entity: "sensor.epson_status", layout: "vertical" }); out.reconfig.push(two(rc));
-    rc.setConfig({ entity: "sensor.epson_status", layout: "horizontal" }); out.reconfig.push(two(rc));
-    rc.setConfig({ entity: "sensor.epson_status", layout: "vertical" }); out.reconfig.push(two(rc));
+    const rc = mount({ status: "idle" }, document.body);
+    rc.setConfig({ entity: "sensor.epson_status", name: "Scanner Flur" });
+    out.reconfig = root(rc).querySelector(".name").textContent;
 
-    // visual editor: entity, title and layout; everything else in the config stays untouched
+    // visual editor: entity and title; everything else in the config stays untouched
     const ed = customElements.get("ha-airscan-card").getConfigElement();
     out.editorTag = ed.tagName.toLowerCase();
     ed.setConfig({ type: "custom:ha-airscan-card", entity: "sensor.epson_status", config_entry: "abc" }); ed.hass = { language: "de" };
     const form = ed.querySelector("ha-form");
     out.editorFields = form.schema.map((s) => s.name);
     out.editorLabels = form.schema.map((s) => form.computeLabel(s));
-    out.editorLayoutOptions = form.schema[2].selector.select.options.map((o) => o.value);
     out.editorData = form.data;
     const emitted = [];
     ed.addEventListener("config-changed", (e) => emitted.push(e.detail.config));
     form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...form.data, name: "Scanner Flur", layout: "horizontal" } } }));
-    form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...form.data, name: "  ", layout: "auto" } } }));
+    form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...form.data, name: "  " } } }));
     out.editorEmitted = emitted;
 
     const r = mount({ status: "running" }, document.body);
@@ -254,8 +232,6 @@ const assert = require("assert");
   assert.ok(result.pills.includes("600 dpi"), JSON.stringify(result.pills));
   assert.deepStrictEqual(result.batch.map((x) => x[1]), ["batch_add", "batch_send", "batch_discard"]);
   assert.deepStrictEqual(result.tap, { first: 0, label: "▶ Scannen", second: ["batch_add"], buttons: 0 });
-  assert.deepStrictEqual(result.layouts, { wideAuto: true, narrowAuto: false, midAuto: false, horizontalMid: true, horizontalPhone: false,
-    vertical: false, oldNameTwo: true, tightMid: true, tightWide: false });
   assert.deepStrictEqual(result.ingesting, { scanDisabled: false, modesDisabled: false, chip: "Verarbeitet",
     detail: "Paperless verarbeitet das Dokument…", call: ["ha_airscan", "scan"] });
   assert.strictEqual(result.shared.followsRemote, true, "the card must show the two-sided state of the shared switch");
@@ -264,21 +240,14 @@ const assert = require("assert");
   assert.deepStrictEqual(result.shared.toOneSided, ["switch", "turn_off", { entity_id: "switch.epson_einzug_beidseitig_taster" }]);
   assert.deepStrictEqual(result.shared.toTwoSided, ["switch", "turn_on", { entity_id: "switch.epson_einzug_beidseitig_taster" }]);
   assert.ok(result.shared.before && result.shared.afterRemote, "a flip by the remote must show up without a reload");
-  assert.deepStrictEqual(result.reconfig, [true, false, true, false], "a changed config must show without waiting for the next state update");
-  assert.ok(result.sideBySide, "the two columns must stand side by side");
-  assert.ok(result.layoutHeights[0] < result.layoutHeights[1] * 0.7, "two columns must be clearly lower: " + JSON.stringify(result.layoutHeights));
-  assert.ok(result.noOverflow, "nothing may overflow the card");
-  assert.deepStrictEqual(result.gridOptions, { columns: "full", rows: "auto" });   // auto/horizontal: the whole section (12 would be half of a wide section)
-  assert.deepStrictEqual(result.gridVertical, { columns: 12, min_columns: 6, rows: "auto" });
-  assert.deepStrictEqual(result.sizes, [3, 5]);
+  assert.strictEqual(result.reconfig, "Scanner Flur", "a changed config must show without waiting for the next state update");
+  assert.deepStrictEqual(result.oneLayout, { columns: false, gridOptions: { columns: 12, min_columns: 6, rows: "auto" }, size: 5 });
   assert.strictEqual(result.editorTag, "ha-airscan-card-editor");
-  assert.deepStrictEqual(result.editorFields, ["entity", "name", "layout"]);
-  assert.deepStrictEqual(result.editorLabels, ["Status-Sensor des Scanners", "Titel (optional)", "Anordnung"]);
-  assert.deepStrictEqual(result.editorLayoutOptions, ["auto", "vertical", "horizontal"]);
-  assert.strictEqual(result.editorData.layout, "auto");
+  assert.deepStrictEqual(result.editorFields, ["entity", "name"]);
+  assert.deepStrictEqual(result.editorLabels, ["Status-Sensor des Scanners", "Titel (optional)"]);
   assert.deepStrictEqual(result.editorEmitted, [
-    { type: "custom:ha-airscan-card", entity: "sensor.epson_status", config_entry: "abc", name: "Scanner Flur", layout: "horizontal" },
-    { type: "custom:ha-airscan-card", entity: "sensor.epson_status", config_entry: "abc" },   // empty title and "auto" are not written
+    { type: "custom:ha-airscan-card", entity: "sensor.epson_status", config_entry: "abc", name: "Scanner Flur" },   // an old layout setting is dropped
+    { type: "custom:ha-airscan-card", entity: "sensor.epson_status", config_entry: "abc" },                         // an empty title is not written
   ]);
   assert.strictEqual(result.cancelLabel, "Abbrechen");
   assert.deepStrictEqual(result.cancelCall, [["ha_airscan", "cancel_scan", {}]]);
@@ -301,7 +270,7 @@ const assert = require("assert");
   assert.strictEqual(result.retryLabel, "▶ Nochmal");
   for (const width of [360, 320]) {
     const hs = Object.entries(result.heights).filter(([k]) => k.endsWith("@" + width)).map(([, v]) => v);
-    assert.ok(Math.max(...hs) - Math.min(...hs) <= 1, `card height changes between states at ${width} px: ` + JSON.stringify(result.layoutHeights));
+    assert.ok(Math.max(...hs) - Math.min(...hs) <= 1, `card height changes between states at ${width} px: ` + JSON.stringify(hs));
   }
   for (const [k, [text, whole]] of Object.entries(result.headline)) assert.ok(whole, `headline of "${k}" is cut off: ${text}`);
   assert.deepStrictEqual(result.batchButtons, ["Senden", "Verwerfen"]);   // "+ Seite" is the selected Flachbett button
