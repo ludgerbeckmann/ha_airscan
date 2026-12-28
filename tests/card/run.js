@@ -67,7 +67,7 @@ const assert = require("assert");
     const above = (card, sel) => root(card).querySelector(sel).getBoundingClientRect().bottom <= root(card).querySelector(".seg").getBoundingClientRect().top + 1;
     const bi = mount({ status: "idle" }, document.body), bb = mount({ status: "batch", attrs: { batch_pages: 2 } }, document.body);
     click(bi, '[data-act="gear"]'); await tick();
-    out.atBottom = [bottom(bi), above(bi, ".opts"), above(bi, ".panel"), bottom(bb), above(bb, ".actions")];
+    out.atBottom = [bottom(bi), above(bi, ".opts"), root(bi).querySelector(".panel").getBoundingClientRect().bottom <= root(bi).querySelector(".opts").getBoundingClientRect().top + 1, bottom(bb), above(bb, ".actions")];
 
     const cx = mount({ status: "running", attrs: { cancellable: true, detail: "Scanner wird aufgewärmt" } }, document.body);
     out.cancelLabel = root(cx).querySelector('[data-act="cancel"]').textContent;
@@ -125,7 +125,7 @@ const assert = require("assert");
 
     const f = mount({ status: "idle", fail: "Scanner is busy" }, document.body);
     click(f, '[data-act="scan"]'); await new Promise((r2) => setTimeout(r2, 20));
-    out.toast = root(f).querySelector(".toast")?.textContent;
+    out.toast = root(f).querySelector(".status .detail").textContent;
 
     localStorage.clear();   // the card remembers source/duplex per entity
     const e = mount({ status: "idle", lang: "en" }, document.body);
@@ -213,6 +213,18 @@ const assert = require("assert");
     out.noticeStale = root(bn3).querySelector(".status .chip").textContent;          // after 10 minutes the hint is gone
     out.heights.notice = Math.round(root(bn).querySelector(".body").getBoundingClientRect().height);
     out.heights.flat = out.heights.flat || out.heights["flat@360"];
+
+    // nothing that can be shown changes the height: open settings, a refused click, very long texts, a selected flatbed
+    const height = (card) => Math.round(root(card).querySelector(".body").getBoundingClientRect().height);
+    const longText = "Ein sehr langer Hinweistext, der über mehrere Zeilen gehen würde. ".repeat(6);
+    const base = mount({ status: "idle" }, window.boxed(360));
+    out.same = { base: height(base) };
+    const gear = mount({ status: "idle" }, window.boxed(360)); click(gear, '[data-act="gear"]'); await tick(); out.same.settings = height(gear);
+    out.panelFits = (() => { const p = root(gear).querySelector(".panel"); return p.scrollHeight <= p.clientHeight + 1; })();
+    const no = mount({ status: "idle", fail: longText }, window.boxed(360)); click(no, '[data-act="scan"]'); await tick(); await tick(); out.same.refused = height(no);
+    out.same.longError = height(mount({ status: "error", attrs: { detail: longText } }, window.boxed(360)));
+    out.same.longName = height(mount({ status: "idle", config: { name: longText } }, window.boxed(360)));
+    const flat = mount({ status: "idle", ui: { source: "platen" } }, window.boxed(360)); out.same.flatbed = height(flat);
     const pf = mount({ status: "idle", ui: { source: "platen", blank: "off" } }, boxed(360));
     out.pillFlatbedOff = [...root(pf).querySelectorAll(".pill")].some((p2) => /Leerseiten/.test(p2.textContent));
     click(pf, '[data-act="scan"]');
@@ -239,7 +251,7 @@ const assert = require("assert");
   assert.ok(result.pills.includes("600 dpi"), JSON.stringify(result.pills));
   assert.deepStrictEqual(result.batch.map((x) => x[1]), ["batch_add", "batch_send", "batch_discard"]);
   assert.deepStrictEqual(result.atBottom, ["seg", true, true, "seg", true]);
-  assert.deepStrictEqual(result.tap, { first: 0, label: "▶ Scannen", second: ["batch_add"], buttons: 0 });
+  assert.deepStrictEqual(result.tap, { first: 0, label: "Scannen", second: ["batch_add"], buttons: 0 });
   assert.deepStrictEqual(result.ingesting, { scanDisabled: false, modesDisabled: false, chip: "Verarbeitet",
     detail: "Paperless verarbeitet das Dokument…", call: ["ha_airscan", "scan"] });
   assert.strictEqual(result.shared.followsRemote, true, "the card must show the two-sided state of the shared switch");
@@ -249,7 +261,7 @@ const assert = require("assert");
   assert.deepStrictEqual(result.shared.toTwoSided, ["switch", "turn_on", { entity_id: "switch.epson_einzug_beidseitig_taster" }]);
   assert.ok(result.shared.before && result.shared.afterRemote, "a flip by the remote must show up without a reload");
   assert.strictEqual(result.reconfig, "Scanner Flur", "a changed config must show without waiting for the next state update");
-  assert.deepStrictEqual(result.oneLayout, { columns: false, gridOptions: { columns: 12, min_columns: 6, rows: "auto" }, size: 5 });
+  assert.deepStrictEqual(result.oneLayout, { columns: false, gridOptions: { columns: 12, min_columns: 6, rows: "auto" }, size: 6 });
   assert.strictEqual(result.editorTag, "ha-airscan-card-editor");
   assert.deepStrictEqual(result.editorFields, ["entity", "name"]);
   assert.deepStrictEqual(result.editorLabels, ["Status-Sensor des Scanners", "Titel (optional)"]);
@@ -264,18 +276,18 @@ const assert = require("assert");
   assert.strictEqual(result.runningDisabled, true);
   assert.strictEqual(result.link, "http://paperless.local:8000/documents/123/details");
   assert.strictEqual(result.toast, "Scanner is busy");
-  assert.strictEqual(result.en, "▶ Scan");
+  assert.strictEqual(result.en, "Scan");
   assert.ok(/nicht gefunden/.test(result.missing));
   assert.strictEqual(result.nameWhole, true, "the device name must not be cut off (360 px)");
   assert.ok(result.headHeight <= 46, "header height " + result.headHeight);
   assert.strictEqual(result.feederChip, "Einzug: Geladen");
   assert.deepStrictEqual(result.chipOrder, ["Einzug: Geladen", "Bereit"]);
   assert.strictEqual(result.noDots, true, "no coloured dots, no hint text");
-  assert.strictEqual(result.scanLabel, "▶ Scannen");
+  assert.strictEqual(result.scanLabel, "Scannen");
   assert.ok(result.gearSize >= 26, "gear size " + result.gearSize);
   assert.deepStrictEqual(result.feederEmpty, ["Einzug: Leer", true]);
   assert.strictEqual(result.noFeederChipOffline, true);
-  assert.strictEqual(result.retryLabel, "▶ Nochmal");
+  assert.strictEqual(result.retryLabel, "Nochmal");
   for (const width of [360, 320]) {
     const hs = Object.entries(result.heights).filter(([k]) => k.endsWith("@" + width)).map(([, v]) => v);
     assert.ok(Math.max(...hs) - Math.min(...hs) <= 1, `card height changes between states at ${width} px: ` + JSON.stringify(hs));
@@ -285,10 +297,12 @@ const assert = require("assert");
   assert.strictEqual(result.batchOneRow, true, "the three batch buttons share one row");
   assert.strictEqual(result.statusAreas, 1, "exactly one status area");
   assert.strictEqual(result.oldBanners, 0, "no separate banners any more");
-  assert.strictEqual(result.statusHeight, 68);
+  assert.strictEqual(result.statusHeight, 80);
   assert.deepStrictEqual(result.notice, ["Hinweis", "Leere Seite erkannt", "Nicht zum Stapel hinzugefügt."]);
   assert.strictEqual(result.noticeWithBatch, "Nicht zum Stapel hinzugefügt. 2 Seiten im Stapel");
   assert.strictEqual(result.noticeStale, "Bereit", "the hint disappears after ten minutes");
+  assert.strictEqual(new Set(Object.values(result.same)).size, 1, "the card height must not depend on what is shown: " + JSON.stringify(result.same));
+  assert.ok(result.panelFits, "the settings must fit without scrolling");
   assert.ok(Math.abs(result.heights.notice - result.heights["flat@360"]) <= 1, "the hint does not change the card height");
   assert.strictEqual(result.pillFlatbedOff, false);
   assert.strictEqual(result.pillFlatbedOn, true, "blank-page pill is shown for the flatbed too");
