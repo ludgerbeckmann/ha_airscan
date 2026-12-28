@@ -17,7 +17,7 @@ In der Bereiche-Ansicht belegt die Karte eine Spalte eines Bereichs; die Höhe r
 
 ## Aufbau
 
-Die Karte ändert ihre Größe nicht, egal in welchem Zustand sie ist.
+Die Karte hat immer dieselbe Höhe: Alle Bereiche sind fest bemessen, lange Texte werden gekürzt, abgewiesene Klicks erscheinen im Statusbereich, und die Einstellungen (Zahnrad) legen sich über Kopf und Status.
 
 - **Kopfzeile:** Gerätename und Zustand des Einzugs (geladen, leer, arbeitet, Papierstau …; er kann nach dem Standby veraltet sein).
 - **Nach dem Hochladen:** Während Paperless das Dokument noch verarbeitet (OCR), zeigt die Karte „Verarbeitet“ mit dem Hinweis. Der Scanner ist dann frei, alle Knöpfe bleiben bedienbar, du kannst sofort den nächsten Scan starten.
@@ -25,7 +25,7 @@ Die Karte ändert ihre Größe nicht, egal in welchem Zustand sie ist.
 - **Einseitig/beidseitig ist ein gemeinsamer Zustand:** Die Karte zeigt den Schalter „Einzug beidseitig (Taster)“. Schaltest du per Taster um, springt die Karte mit; klickst du auf der Karte auf „einseitig“ oder „beidseitig“, setzt sie denselben Schalter (gilt dann auch für den Taster und alle Geräte). Ohne diesen Schalter (Scanner ohne Duplex) merkt sich die Karte die Wahl nur im Browser.
 - **Scanart** in drei Segmenten: **Einzug einseitig**, **Einzug beidseitig** (nur wenn der Scanner Duplex kann) oder **Flachbett**.
 - **Optionen** (Auflösung, Farbe, Format, Leerseiten) für den **nächsten Scan** über das Zahnrad; sie werden im Browser gemerkt, die Integrationsoptionen bleiben unverändert.
-- **Scannen über die Scanart:** Es gibt keinen eigenen Scan-Knopf. Der ausgewählte Modus ist farbig und zeigt **▶ Scannen**. Ein Tipp auf einen anderen Modus wählt ihn nur aus, ein Tipp auf den ausgewählten startet den Scan (einmal tippen zum Wählen, noch einmal zum Scannen; der schon ausgewählte Modus startet mit einem Tipp).
+- **Scannen über die Scanart:** Es gibt keinen eigenen Scan-Knopf. Der ausgewählte Modus ist farbig und zeigt **Scannen**. Ein Tipp auf einen anderen Modus wählt ihn nur aus, ein Tipp auf den ausgewählten startet den Scan (einmal tippen zum Wählen, noch einmal zum Scannen; der schon ausgewählte Modus startet mit einem Tipp).
 - **Aufbau von oben nach unten:** Kopfzeile, Status, Optionen (dpi, Farbe, Format, Leerseiten, Zahnrad), ganz unten die Scanart-Schaltflächen. Bei offenem Stapel stehen statt der Optionen **Senden** und **Verwerfen** (die nächste Seite kommt über **+ Seite** im Flachbett-Feld), während des Scannens **Abbrechen** (löscht den Auftrag am Scanner, auch beim Aufwärmen).
 
 Farben und Schrift folgen dem Theme.
